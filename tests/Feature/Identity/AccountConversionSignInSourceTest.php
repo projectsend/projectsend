@@ -358,6 +358,9 @@ test('the convert screen says which accounts can keep their sign-in', function (
 test('the setting is off by default and saved from the LDAP settings screen', function () {
     expect(LdapSettings::current()->staff_sign_in)->toBeFalse();
 
+    // Sign-in settings ask for the password again before a change.
+    confirmPassword($this->admin);
+
     $this->actingAs($this->admin)->patch('/system/settings/ldap', [
         'active' => true,
         'host' => 'ldap.example.test',

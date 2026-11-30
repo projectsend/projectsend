@@ -9,6 +9,7 @@ use App\Modules\Audit\Action;
 use App\Modules\Audit\ActivityLogger;
 use App\Modules\Files\Access\StaffLibraryScope;
 use App\Modules\Files\Models\Folder;
+use App\Modules\Identity\Ldap\LdapSettings;
 use App\Modules\Identity\Models\Role;
 use App\Modules\Mcp\OAuth\Grants;
 use App\Modules\Platform\Seats\SeatAllowance;
@@ -16,6 +17,8 @@ use App\Modules\Identity\Permissions\SystemRole;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use App\Modules\Identity\Social\ProviderLinks;
+use App\Modules\Identity\Social\SocialAccount;
+use App\Modules\Identity\Social\SocialSettings;
 
 /**
  * Moving an account between the two populations: a staff member becomes a
@@ -38,11 +41,14 @@ use App\Modules\Identity\Social\ProviderLinks;
  */
 class AccountConversion
 {
+    private ?bool $directoryServesStaff = null;
+
     public function __construct(
         private readonly StaffAccounts $accounts,
         private readonly ActivityLogger $activity,
         private readonly StaffLibraryScope $library,
         private readonly SeatAllowance $seats,
+        private readonly StaffSignInPolicy $signIn,
     ) {}
 
     /**
@@ -141,29 +147,83 @@ class AccountConversion
     }
 
     /**
-     * Whether promoting this account has to set a local password.
+     * Whether this account can go on signing in the way it does today
+     * once it is staff, so a promotion does not have to give it a password.
      *
      * A client this installation did not choose a password for has a
-     * 64-character random one nobody has ever seen and nobody can recover
-     * — see LdapProvisioner and SocialProvisioner. Something else holds
-     * the credential that actually signs them in.
+     * 64-character random one nobody has ever seen -- see LdapProvisioner
+     * and SocialProvisioner. Something else holds the credential that
+     * signs them in, and on an installation whose passwords live in a
+     * directory or an identity provider that is the point: handing such a
+     * person a second, local password at promotion is what broke their
+     * sign-in, because they went on typing the one they know.
      *
-     * For a directory account that something is unreachable to staff:
-     * LoginRequest's LDAP fallback is guarded by isClient(), so promoting
-     * one without a password produces an account whose two ways in are a
-     * password nobody knows and a directory nobody asks — and the screen
-     * would have reported success.
+     * A directory account keeps the directory when the installation lets
+     * promoted staff use it (LdapSettings::allowsStaffSignIn()), unless
+     * staff are made to sign in through a provider, where no password of
+     * any kind is accepted.
      *
-     * For an account created by an identity provider the door does still
-     * open, since staff may sign in through a connected provider. The rule
-     * holds anyway, and on purpose: a staff account must carry a
-     * credential *this application* can check, or an administrator is one
-     * provider outage — or one disabled checkbox — away from being locked
-     * out of their own installation.
+     * A provider-created account keeps its provider when it holds a link
+     * staff can actually use: the one staff are required to use when there
+     * is one, otherwise any provider that is switched on.
+     */
+    public function keepsSignInSource(User $target): bool
+    {
+        $required = $this->signIn->configuredProvider();
+
+        if ($target->auth_source === AuthSource::Ldap) {
+            // Read once: the convert screen asks this of every row.
+            $this->directoryServesStaff ??= LdapSettings::current()->allowsStaffSignIn();
+
+            return $required === null && $this->directoryServesStaff;
+        }
+
+        if ($target->auth_source !== AuthSource::Social) {
+            return false;
+        }
+
+        return SocialAccount::query()
+            ->where('user_id', $target->getKey())
+            ->get()
+            ->contains(fn (SocialAccount $link): bool => $required !== null
+                ? $link->provider === $required
+                : SocialSettings::for($link->provider)->usable());
+    }
+
+    /**
+     * Whether promoting this account has to set a local password.
+     *
+     * Only when nothing else will sign it in afterwards. Without the
+     * setting above a directory account's two ways in would be a password
+     * nobody knows and a directory nobody asks, and the screen would have
+     * reported success; a provider-created account with no usable link is
+     * in the same place.
      */
     public function requiresNewPassword(User $target): bool
     {
-        return $target->auth_source !== AuthSource::Local;
+        return $target->auth_source !== AuthSource::Local && ! $this->keepsSignInSource($target);
+    }
+
+    /**
+     * An installation must keep one administrator whose password is
+     * checked here.
+     *
+     * A directory or a provider can be unreachable, misconfigured or
+     * switched off, and an administrator is who repairs that. So the
+     * administrator role goes to an account that keeps an outside sign-in
+     * only while another active administrator has a password of their own.
+     *
+     * @throws ValidationException
+     */
+    private function guardOutsideAdministrator(User $target, int $roleId): void
+    {
+        if (! $this->accounts->isAdministratorRole($roleId) || $this->accounts->hasLocalAdministrator(except: $target)) {
+            return;
+        }
+
+        throw ValidationException::withMessages([
+            'role_id' => __('Set a password for this account, or choose another role. At least one administrator must be able to sign in with a password stored here.'),
+        ]);
     }
 
     /**
@@ -255,17 +315,26 @@ class AccountConversion
 
         // Enforced here and not only in the controller's rules, because
         // this is the invariant ("a staff account must have a credential
-        // this application can actually check"), not a form's opinion.
+        // that will actually sign it in"), not a form's opinion.
         // Outside the transaction so a refusal writes nothing.
         if ($newPassword === null && $this->requiresNewPassword($target)) {
             throw ValidationException::withMessages([
                 'password' => $target->auth_source === AuthSource::Ldap
-                    ? __('Set a password for this account. It signs in through your directory today, and staff accounts never do.')
-                    : __('Set a password for this account. It has never had one — it signs in through a connected provider, and a staff account needs a credential this application can check on its own.'),
+                    ? __('Set a password for this account. It signs in through your directory today, and staff accounts cannot do that on this installation.')
+                    : __('Set a password for this account. It has never had one, and it has no connected provider that staff can sign in with.'),
             ]);
         }
 
-        return DB::transaction(function () use ($target, $roleId, $assignedClients, $newPassword): array {
+        // No password chosen and none needed: the account goes on signing
+        // in where it does today. A password chosen is the administrator
+        // deciding it signs in here from now on.
+        $source = $newPassword === null ? $target->auth_source : AuthSource::Local;
+
+        if ($source !== AuthSource::Local) {
+            $this->guardOutsideAdministrator($target, $roleId);
+        }
+
+        return DB::transaction(function () use ($target, $roleId, $assignedClients, $newPassword, $source): array {
             // Normally a no-op — the token screens are staff-gated — but
             // the rule worth holding is "a conversion invalidates every
             // credential scoped to the old identity", which stays true the
@@ -285,13 +354,17 @@ class AccountConversion
                 'type' => UserType::Staff,
                 'role_id' => $roleId,
                 'account_requested' => false,
-                // They authenticate against this application now — that is
-                // what the password above is for, and it is what being
-                // staff means here. Leaving the stamp would claim their
-                // credential lives somewhere nothing will ever ask.
-                // `ldap_dn` is deliberately kept: it is the record of where
-                // the account came from, and a demotion makes it live again.
-                'auth_source' => AuthSource::Local,
+                // Where the credential lives from now on. With a password
+                // set above it is this application, and leaving the old
+                // stamp would claim their credential lives somewhere
+                // nothing will ever ask. Without one the stamp is kept on
+                // purpose: for a directory account it is what lets the
+                // directory go on answering (LdapAuthenticator::
+                // servesAccount()), and for a provider-created one it is
+                // what keeps its links below.
+                // `ldap_dn` is kept either way: it is the record of where
+                // the account came from.
+                'auth_source' => $source,
                 // Only client accounts carry an expiry, and no staff screen
                 // shows one. Kept, it would switch a staff member off on a
                 // date nobody who manages staff can see or change.
@@ -315,6 +388,7 @@ class AccountConversion
             $this->activity->log(Action::AccountConvertedToStaff, subject: $target, context: [
                 'role' => $target->role?->name,
                 'managed_by_cleared' => $managedByCleared,
+                'sign_in' => $source->value,
             ]);
 
             return ['managed_by_cleared' => $managedByCleared];

@@ -10,6 +10,23 @@ Anything under **⚠️ Important — do these yourself** is something you have 
 we did. It sits at the top of a release for that reason. Older entries call the same section
 **Upgrade notes**.
 
+## Unreleased
+
+**New**
+
+- **A client promoted to staff can keep signing in through your directory or identity provider.**
+  Until now, converting such a client to staff made you set a new password, and the password they
+  already had stopped working for that account. Under Settings → LDAP, switch on *Let clients
+  promoted to staff keep signing in through the directory*, and the convert screen offers to leave
+  their sign-in as it is. A client created by a sign-in provider gets the same choice whenever it
+  holds a connection staff can use. The directory still never creates a staff account, and staff
+  with a password of their own still never sign in through it. At least one administrator must keep
+  a password stored in ProjectSend, so a directory outage cannot lock everybody out.
+- **Convert several accounts at once.** On Convert accounts, tick the accounts you want and convert
+  them together. Promoting clients, you pick a role for everyone and can give any account a
+  different one. An account that cannot be converted is skipped and listed afterwards with the
+  reason; one that needs a password is left for its own row.
+
 ## 2.10.0 — 23 November 2026
 
 A default expiry for new files and a second logo for dark mode, plus fixes for large uploads and

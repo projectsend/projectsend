@@ -17,9 +17,11 @@ use Illuminate\Support\Facades\Cache;
  *
  *  - the feature is off, or ext-ldap is missing, or the host/base DN are
  *    blank (LdapSettings::usable());
- *  - the account is staff. LDAP is client-only, and that is enforced on
- *    the account rather than on a setting, so no configuration mistake can
- *    turn the directory into a route to staff authority;
+ *  - the account is staff and was not promoted from the directory. The
+ *    directory never creates a staff account and never answers for one
+ *    with a password of its own; it answers only for a directory client
+ *    that somebody with create_users promoted, and only while the
+ *    installation allows that (servesAccount());
  *  - the password is empty or whitespace. Under RFC 4513 a simple bind
  *    with an empty password against a valid DN is an *unauthenticated*
  *    bind and succeeds — the classic LDAP auth bypass. LdapRecord guards
@@ -113,8 +115,7 @@ class LdapAuthenticator
             return false;
         }
 
-        // Staff never authenticate against a directory.
-        if ($user !== null && ! $user->isClient()) {
+        if ($user !== null && ! $this->servesAccount($user)) {
             return false;
         }
 
@@ -137,7 +138,33 @@ class LdapAuthenticator
     public function isDirectoryAccount(?User $user): bool
     {
         return $user !== null
-            && $user->isClient()
-            && $user->auth_source === AuthSource::Ldap;
+            && $user->auth_source === AuthSource::Ldap
+            && $this->servesAccount($user);
+    }
+
+    /**
+     * Whether the directory may answer for this account at all.
+     *
+     * Every client, as before. A staff account only when both hold: it
+     * carries the directory stamp, which nothing but provisioning and a
+     * promotion that kept it ever writes, and the installation has
+     * switched `staff_sign_in` on. So a staff account created here, or one
+     * given a password at promotion, never reaches the directory even
+     * when an entry with its address exists -- the takeover the
+     * client-only rule was there to prevent.
+     *
+     * Read from the stored flag rather than allowsStaffSignIn(): whether
+     * the directory is usable right now is applies()'s question. Asking it
+     * here would make the local placeholder hash the credential whenever
+     * the directory is switched off for a moment.
+     */
+    public function servesAccount(User $user): bool
+    {
+        if ($user->isClient()) {
+            return true;
+        }
+
+        return $user->auth_source === AuthSource::Ldap
+            && LdapSettings::current()->staff_sign_in;
     }
 }

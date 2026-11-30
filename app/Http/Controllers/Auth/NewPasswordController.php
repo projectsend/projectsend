@@ -160,7 +160,15 @@ class NewPasswordController extends Controller
                 // hash here is what signs it in, so choosing one settles it;
                 // `ldap` is the authentication path itself, so nothing
                 // chosen here settles anything.
-                if ($user->auth_source === AuthSource::Social) {
+                //
+                // A staff account still stamped `ldap` reaches this line
+                // only when the directory no longer answers for it (the
+                // refusal above did not fire): promoted staff were allowed
+                // to keep the directory and that has since been switched
+                // off. The password chosen here is then what signs them
+                // in, so the stamp moves with it.
+                if ($user->auth_source === AuthSource::Social
+                    || ($user->auth_source === AuthSource::Ldap && $user->isStaff())) {
                     $attributes['auth_source'] = AuthSource::Local;
                 }
 

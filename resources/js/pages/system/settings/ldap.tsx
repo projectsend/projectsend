@@ -36,6 +36,7 @@ interface LdapSettings {
     username_attribute: string | null;
     auto_provision: boolean;
     auto_approve: boolean;
+    staff_sign_in: boolean;
 }
 
 interface LdapPageProps {
@@ -72,6 +73,7 @@ export default function LdapSettingsPage({ ldap, encryptions, extension_availabl
         username_attribute: ldap.username_attribute ?? '',
         auto_provision: ldap.auto_provision,
         auto_approve: ldap.auto_approve,
+        staff_sign_in: ldap.staff_sign_in,
     });
 
     const testForm = useForm({ email: '', password: '' });
@@ -360,6 +362,35 @@ export default function LdapSettingsPage({ ldap, encryptions, extension_availabl
                                 </div>
                             </div>
                         )}
+
+                        {/* About staff, so it stands apart from the two
+                            checkboxes above, which are about who gets a
+                            client account. */}
+                        <div className="flex items-start gap-3 border-t pt-4">
+                            <Checkbox
+                                id="staff_sign_in"
+                                checked={form.data.staff_sign_in}
+                                onCheckedChange={(checked) => form.setData('staff_sign_in', checked === true)}
+                            />
+                            <div className="grid gap-1">
+                                <Label htmlFor="staff_sign_in">{t('Let clients promoted to staff keep signing in through the directory')}</Label>
+                                <p className="text-muted-foreground text-sm">
+                                    {form.data.staff_sign_in
+                                        ? t(
+                                              'When you convert a directory client to staff you can leave their sign-in as it is. They go on using their directory password, and no password is stored here.',
+                                          )
+                                        : t(
+                                              'Converting a directory client to staff asks you for a new password, and their directory password stops working for that account.',
+                                          )}
+                                </p>
+                                <p className="text-muted-foreground text-sm">
+                                    {t(
+                                        'The directory still never creates a staff account, and staff with a password of their own never sign in through it.',
+                                    )}
+                                </p>
+                                <InputError message={form.errors.staff_sign_in} />
+                            </div>
+                        </div>
                     </section>
 
                     <div className={tab === 'test' ? '' : 'hidden'}>

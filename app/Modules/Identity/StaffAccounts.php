@@ -244,6 +244,33 @@ class StaffAccounts
                 'role_id' => __('This is the last active administrator account.'),
             ]);
         }
+
+        // The same rule one step earlier. Administrators who sign in
+        // through a directory or a provider depend on something outside
+        // this application, so the last one with a password stored here
+        // stays: they are who gets in when that something is down. Only
+        // installations that promoted such an account to administrator
+        // can meet this.
+        if ($user->auth_source === AuthSource::Local && ! $this->hasLocalAdministrator(except: $user)) {
+            throw ValidationException::withMessages([
+                'role_id' => __('This is the last administrator who signs in with a password stored here. The others sign in through your directory or a provider.'),
+            ]);
+        }
+    }
+
+    /**
+     * Whether an active administrator other than this account signs in
+     * with a password this application checks itself.
+     */
+    public function hasLocalAdministrator(User $except): bool
+    {
+        return User::query()
+            ->whereKeyNot($except->id)
+            ->where('type', UserType::Staff)
+            ->where('active', true)
+            ->where('auth_source', AuthSource::Local->value)
+            ->whereHas('role', fn ($query) => $query->where('is_administrator', true))
+            ->exists();
     }
 
     public function isAdministratorRole(?int $roleId): bool
@@ -366,8 +393,11 @@ class StaffAccounts
 
             // A password now signs this account in, so it no longer rests
             // on a provider: the same moment NewPasswordController records,
-            // and what lets ProviderLinks end the links below.
-            if ($user->auth_source === AuthSource::Social) {
+            // and what lets ProviderLinks end the links below. The same
+            // for staff who kept their directory sign-in at promotion:
+            // this is how an administrator moves one to a local password,
+            // and without it the hash just written would never be read.
+            if ($user->auth_source !== AuthSource::Local) {
                 $user->auth_source = AuthSource::Local;
             }
         }

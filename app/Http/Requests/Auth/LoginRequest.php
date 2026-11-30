@@ -105,9 +105,11 @@ class LoginRequest extends FormRequest
             $user = app(LdapProvisioner::class)->provision($email, (string) $this->string('password'));
         }
 
-        // The directory is client-only. A username is a directory name, so
-        // it never leads to a staff account, whichever password is typed.
-        if ($byUsername && $user !== null && ! $user->isClient()) {
+        // A username is a directory name, so it leads only to an account
+        // the directory answers for: a client, or staff promoted from the
+        // directory where that is allowed. Never to any other staff
+        // account, whichever password is typed.
+        if ($byUsername && $user !== null && ! app(LdapAuthenticator::class)->servesAccount($user)) {
             $user = null;
         }
 

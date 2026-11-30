@@ -383,6 +383,10 @@ Route::middleware(['auth'])->group(function () {
         // edit_clients should not mint a client through a side door.
         Route::get('users/convert', [AccountConversionController::class, 'index'])
             ->middleware('can:edit_users')->name('users.convert');
+        // Before users/convert/{user}, for the reason above: "bulk" is not
+        // an account.
+        Route::post('users/convert/bulk', [AccountConversionController::class, 'bulk'])
+            ->middleware(['can:edit_users', 'can:edit_clients'])->name('users.convert.bulk');
         Route::post('users/convert/{user}', [AccountConversionController::class, 'store'])
             ->middleware(['can:edit_users', 'can:edit_clients'])->name('users.convert.store');
 

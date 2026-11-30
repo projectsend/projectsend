@@ -59,6 +59,7 @@ class LdapSettingsController extends Controller
                 'username_attribute' => $ldap->username_attribute,
                 'auto_provision' => $ldap->auto_provision,
                 'auto_approve' => $ldap->auto_approve,
+                'staff_sign_in' => $ldap->staff_sign_in,
             ],
             'encryptions' => array_map(
                 fn (LdapEncryption $e): array => [
@@ -97,6 +98,9 @@ class LdapSettingsController extends Controller
             'username_attribute' => ['nullable', 'string', 'max:64'],
             'auto_provision' => ['required', 'boolean'],
             'auto_approve' => ['required', 'boolean'],
+            // `sometimes`, so a caller written before this setting existed
+            // leaves it as it is instead of being refused.
+            'staff_sign_in' => ['sometimes', 'boolean'],
         ]);
 
         $ldap = LdapSettings::current();
@@ -116,6 +120,10 @@ class LdapSettingsController extends Controller
             'auto_provision' => (bool) $validated['auto_provision'],
             'auto_approve' => (bool) $validated['auto_approve'],
         ]);
+
+        if (array_key_exists('staff_sign_in', $validated)) {
+            $ldap->staff_sign_in = (bool) $validated['staff_sign_in'];
+        }
 
         // Blank means "leave it alone", so editing the host does not wipe
         // the credential.

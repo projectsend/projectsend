@@ -96,7 +96,7 @@ class BulkAccountConversion
             $needsLink = $emailPasswordLinks && $target->auth_source !== AuthSource::Local;
 
             $reason = ! $emailPasswordLinks && $this->conversion->requiresNewPassword($target)
-                ? __('Needs a password. Convert this account on its own to set one.')
+                ? (string) __('Needs a password. Convert this account on its own to set one.')
                 : $this->attempt(function () use ($actor, $target, $roleId, $assignedClients, $needsLink): void {
                     $this->conversion->guardToStaff($actor, $target);
                     $this->conversion->toStaff(
@@ -157,7 +157,7 @@ class BulkAccountConversion
         } catch (ValidationException $e) {
             return (string) collect($e->errors())->flatten()->first();
         } catch (HttpExceptionInterface) {
-            return __('You are not allowed to convert this account.');
+            return (string) __('You are not allowed to convert this account.');
         }
 
         return null;

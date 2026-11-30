@@ -25,7 +25,8 @@ we did. It sits at the top of a release for that reason. Older entries call the 
 - **Convert several accounts at once.** On Convert accounts, tick the accounts you want and convert
   them together. Promoting clients, you pick a role for everyone and can give any account a
   different one. An account that cannot be converted is skipped and listed afterwards with the
-  reason; one that needs a password is left for its own row.
+  reason. A batch never sets a password for anyone: accounts keep the sign-in they have, or you can
+  have each person emailed a link to choose their own password.
 
 ## 2.10.0 — 23 November 2026
 

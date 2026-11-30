@@ -51,6 +51,8 @@ interface ConversionReport {
     converted: { id: number; name: string; role: string | null }[];
     skipped: { id: number; name: string; reason: string }[];
     missing: number;
+    emailed: number;
+    not_emailed: { id: number; name: string }[];
 }
 
 interface RoleOption {
@@ -68,6 +70,7 @@ interface ConvertProps {
     roles: RoleOption[];
     clients: { id: number; name: string }[];
     report: ConversionReport | null;
+    password_links_available: boolean;
 }
 
 /**
@@ -80,7 +83,16 @@ function plural(t: Translate, count: number, one: string, many: string) {
     return count === 1 ? t(one) : t(many, { count });
 }
 
-export default function ConvertAccounts({ direction, filters, accounts, pagination, roles, clients, report }: ConvertProps) {
+export default function ConvertAccounts({
+    direction,
+    filters,
+    accounts,
+    pagination,
+    roles,
+    clients,
+    report,
+    password_links_available,
+}: ConvertProps) {
     const { t } = useTranslation();
     const [target, setTarget] = useState<AccountRow | null>(null);
     const [selected, setSelected] = useState<number[]>([]);
@@ -245,6 +257,7 @@ export default function ConvertAccounts({ direction, filters, accounts, paginati
                     direction={direction}
                     roles={roles}
                     clients={clients}
+                    passwordLinksAvailable={password_links_available}
                     onClose={() => setBulkOpen(false)}
                     onDone={() => {
                         setBulkOpen(false);
@@ -298,6 +311,23 @@ function ReportPanel({ report }: { report: ConversionReport }) {
                         )}
                     </p>
                 )}
+                {report.emailed > 0 && (
+                    <p className="mt-2">
+                        {plural(
+                            t,
+                            report.emailed,
+                            '1 person was emailed a link to set a password. Until they use it they cannot sign in.',
+                            ':count people were emailed a link to set a password. Until they use it they cannot sign in.',
+                        )}
+                    </p>
+                )}
+                {report.not_emailed.length > 0 && (
+                    <p className="mt-2">
+                        {t('The link could not be sent to: :names. Ask them to use "Forgot your password?" on the sign-in page.', {
+                            names: report.not_emailed.map((row) => row.name).join(', '),
+                        })}
+                    </p>
+                )}
                 {report.direction === 'to_staff' && report.converted.length > 0 && (
                     <p className="mt-2">{report.converted.map((row) => `${row.name} (${row.role ?? '—'})`).join(', ')}</p>
                 )}
@@ -318,6 +348,7 @@ function BulkConvertDialog({
     direction,
     roles,
     clients,
+    passwordLinksAvailable,
     onClose,
     onDone,
 }: {
@@ -325,18 +356,12 @@ function BulkConvertDialog({
     direction: Direction;
     roles: RoleOption[];
     clients: { id: number; name: string }[];
+    passwordLinksAvailable: boolean;
     onClose: () => void;
     onDone: () => void;
 }) {
     const { t } = useTranslation();
     const toClient = direction === 'to_client';
-
-    // A batch never sets passwords, so an account that needs one is left
-    // for its own row. Said here, before anything is sent, rather than
-    // only in the report afterwards.
-    const needPassword = toClient ? [] : accounts.filter((row) => row.requires_new_password);
-    const eligible = toClient ? accounts : accounts.filter((row) => !row.requires_new_password);
-    const eligibleIds = eligible.map((row) => row.id);
 
     const { data, setData, post, processing, errors, transform } = useForm<{
         direction: Direction;
@@ -344,16 +369,39 @@ function BulkConvertDialog({
         role_id: string;
         roles: Record<string, string>;
         assigned_clients: number[];
+        sign_in: 'keep' | 'link';
     }>({
         direction,
-        ids: eligibleIds,
+        ids: [],
         role_id: roles[0] ? String(roles[0].id) : '',
         roles: {},
         assigned_clients: [],
+        sign_in: 'keep',
     });
 
+    const linking = !toClient && data.sign_in === 'link';
+
+    // A batch never sets a password itself. An account that needs one is
+    // left for its own row, unless the batch is emailing links, where
+    // everybody chooses their own. Shown in the list before anything is
+    // sent, not only in the report afterwards.
+    const leftOut = (row: AccountRow) => !toClient && !linking && row.requires_new_password;
+    const eligible = accounts.filter((row) => !leftOut(row));
+    const outside = accounts.filter((row) => row.auth_source !== 'local');
+
     const roleOf = (row: AccountRow) => data.roles[String(row.id)] ?? data.role_id;
+    const roleName = (id: string) => {
+        const role = roles.find((candidate) => String(candidate.id) === id);
+
+        return role ? (role.is_system ? t(role.name) : role.name) : '';
+    };
     const anyScoped = eligible.some((row) => roles.find((role) => String(role.id) === roleOf(row))?.client_scoped);
+
+    // How the roles are spread, so a wrong allocation shows without
+    // reading every row.
+    const perRole = roles
+        .map((role) => ({ role, count: eligible.filter((row) => roleOf(row) === String(role.id)).length }))
+        .filter((entry) => entry.count > 0);
 
     const setRole = (row: AccountRow, value: string) => {
         const next = { ...data.roles };
@@ -370,8 +418,10 @@ function BulkConvertDialog({
     };
 
     const submit = () => {
-        // The first branch is all a demotion needs; roles mean nothing there.
-        transform((form) => (toClient ? { direction: form.direction, ids: form.ids } : form));
+        const ids = eligible.map((row) => row.id);
+
+        // A demotion needs only the ids; roles and sign-in mean nothing there.
+        transform((form) => (toClient ? { direction: form.direction, ids } : { ...form, ids }));
         post(route('users.convert.bulk'), { preserveScroll: true, onSuccess: onDone });
     };
 
@@ -379,7 +429,6 @@ function BulkConvertDialog({
     const tokens = total((c) => c.api_tokens);
     const assigned = total((c) => c.assigned_clients);
     const managedBy = total((c) => c.managed_by);
-    const fromDirectory = eligible.filter((row) => row.auth_source !== 'local').length;
 
     const revoked = toClient
         ? [
@@ -389,10 +438,11 @@ function BulkConvertDialog({
         : [managedBy > 0 && plural(t, managedBy, 'Managed by 1 staff member', 'Managed by :count staff members')];
 
     const formErrors = errors as Partial<Record<string, string>>;
+    const errorUnder = (prefix: string) => Object.entries(formErrors).find(([key]) => key.startsWith(prefix))?.[1];
 
     return (
         <Dialog open onOpenChange={(open) => !open && onClose()}>
-            <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
                 <DialogTitle>
                     {toClient
                         ? plural(t, eligible.length, 'Convert 1 account to a client', 'Convert :count accounts to clients')
@@ -404,132 +454,171 @@ function BulkConvertDialog({
                         : t('They gain access to the staff screens their role allows.')}
                 </DialogDescription>
 
-                {!toClient && eligible.length > 0 && (
-                    <div className="space-y-4">
-                        <div className="grid gap-2">
-                            <Label htmlFor="bulk-role">{t('Role for everyone')}</Label>
-                            <Select value={data.role_id} onValueChange={(value) => setData('role_id', value)}>
-                                <SelectTrigger id="bulk-role" className="w-full">
-                                    <SelectValue />
-                                </SelectTrigger>
-                                <SelectContent>
-                                    {roles.map((role) => (
-                                        <SelectItem key={role.id} value={String(role.id)}>
-                                            {role.is_system ? t(role.name) : role.name}
-                                        </SelectItem>
-                                    ))}
-                                </SelectContent>
-                            </Select>
-                            <p className="text-muted-foreground text-sm">{t('Give any account a different role in the list below.')}</p>
-                            <InputError message={errors.role_id} />
-                        </div>
-
-                        <div className="grid gap-2">
-                            <Label>{t('Role for each account')}</Label>
-                            <div className="max-h-64 divide-y overflow-y-auto rounded border">
-                                {eligible.map((row) => (
-                                    <div key={row.id} className="flex items-center justify-between gap-3 px-3 py-2">
-                                        <div className="min-w-0 text-sm">
-                                            <p className="truncate font-medium">{row.name}</p>
-                                            <p className="text-muted-foreground truncate">
-                                                {row.email} · {signInLabel(t, row.auth_source)}
-                                            </p>
-                                        </div>
-                                        <Select value={roleOf(row)} onValueChange={(value) => setRole(row, value)}>
-                                            <SelectTrigger className="w-48 shrink-0" aria-label={t('Role for :name', { name: row.name })}>
-                                                <SelectValue />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                {roles.map((role) => (
-                                                    <SelectItem key={role.id} value={String(role.id)}>
-                                                        {role.is_system ? t(role.name) : role.name}
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
+                {!toClient && (
+                    <div className="grid gap-2">
+                        <Label htmlFor="bulk-role">{t('Role for everyone')}</Label>
+                        <Select value={data.role_id} onValueChange={(value) => setData('role_id', value)}>
+                            <SelectTrigger id="bulk-role" className="w-full sm:w-72">
+                                <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {roles.map((role) => (
+                                    <SelectItem key={role.id} value={String(role.id)}>
+                                        {role.is_system ? t(role.name) : role.name}
+                                    </SelectItem>
                                 ))}
-                            </div>
-                            <InputError message={Object.entries(formErrors).find(([key]) => key.startsWith('roles'))?.[1]} />
-                        </div>
-
-                        {anyScoped && (
-                            <div className="grid gap-2">
-                                <Label>{t('Assigned clients')}</Label>
-                                <div className="max-h-40 space-y-1 overflow-y-auto rounded border p-2">
-                                    {clients
-                                        .filter((client) => !accounts.some((row) => row.id === client.id))
-                                        .map((client) => (
-                                            <label key={client.id} className="flex items-center gap-2 text-sm">
-                                                <Checkbox
-                                                    checked={data.assigned_clients.includes(client.id)}
-                                                    onCheckedChange={(checked) =>
-                                                        setData(
-                                                            'assigned_clients',
-                                                            checked === true
-                                                                ? [...data.assigned_clients, client.id]
-                                                                : data.assigned_clients.filter((id) => id !== client.id),
-                                                        )
-                                                    }
-                                                />
-                                                {client.name}
-                                            </label>
-                                        ))}
-                                </div>
-                                <p className="text-muted-foreground text-sm">
-                                    {t('Given to every account in this batch whose role is limited to assigned clients.')}
-                                </p>
-                                <InputError message={Object.entries(formErrors).find(([key]) => key.startsWith('assigned_clients'))?.[1]} />
-                            </div>
-                        )}
-
-                        {fromDirectory > 0 && (
-                            <p className="text-muted-foreground text-sm">
-                                {plural(
-                                    t,
-                                    fromDirectory,
-                                    '1 account signs in through your directory or a provider and will go on doing so. No password is set.',
-                                    ':count accounts sign in through your directory or a provider and will go on doing so. No password is set.',
-                                )}
+                            </SelectContent>
+                        </Select>
+                        <InputError message={errors.role_id} />
+                        {perRole.length > 0 && (
+                            <p className="text-muted-foreground text-sm" aria-live="polite">
+                                {perRole.map((entry) => `${roleName(String(entry.role.id))} ${entry.count}`).join(' · ')}
                             </p>
                         )}
                     </div>
                 )}
 
-                {needPassword.length > 0 && (
-                    <Alert variant="warning">
-                        <AlertTitle>
-                            {plural(t, needPassword.length, '1 account is left out of this batch', ':count accounts are left out of this batch')}
-                        </AlertTitle>
-                        <AlertDescription>
-                            <p>{t('They need a password to sign in as staff. Convert each one from its own row to set it.')}</p>
-                            <p className="mt-1">{needPassword.map((row) => row.name).join(', ')}</p>
-                        </AlertDescription>
-                    </Alert>
+                {/* Tall enough for ten rows; more than about twelve scroll
+                    under a header that stays put. */}
+                <div className="max-h-[30rem] overflow-y-auto rounded border">
+                    <table className="w-full text-sm">
+                        <thead className="bg-muted sticky top-0 z-10 text-left">
+                            <tr>
+                                <th className="px-3 py-2 font-medium">{t('Name')}</th>
+                                <th className="px-3 py-2 font-medium">{toClient ? t('Role') : t('Signs in with')}</th>
+                                {!toClient && <th className="px-3 py-2 font-medium">{t('Role')}</th>}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {accounts.map((row) => {
+                                const out = leftOut(row);
+                                const changed = !out && data.roles[String(row.id)] !== undefined;
+
+                                return (
+                                    <tr key={row.id} className={`border-t ${out ? 'text-muted-foreground' : ''}`}>
+                                        <td className="px-3 py-1.5">
+                                            <p className="font-medium">{row.name}</p>
+                                            <p className="text-muted-foreground">{row.email}</p>
+                                        </td>
+                                        <td className="text-muted-foreground px-3 py-1.5">
+                                            {toClient ? (row.role ?? '—') : signInLabel(t, row.auth_source)}
+                                        </td>
+                                        {!toClient && (
+                                            <td className="px-3 py-1.5">
+                                                {out ? (
+                                                    t('Left out: needs a password. Convert it on its own, or email links below.')
+                                                ) : (
+                                                    <div className="flex items-center gap-2">
+                                                        <Select value={roleOf(row)} onValueChange={(value) => setRole(row, value)}>
+                                                            <SelectTrigger className="h-8 w-48" aria-label={t('Role for :name', { name: row.name })}>
+                                                                <SelectValue />
+                                                            </SelectTrigger>
+                                                            <SelectContent>
+                                                                {roles.map((role) => (
+                                                                    <SelectItem key={role.id} value={String(role.id)}>
+                                                                        {role.is_system ? t(role.name) : role.name}
+                                                                    </SelectItem>
+                                                                ))}
+                                                            </SelectContent>
+                                                        </Select>
+                                                        {changed && <Badge variant="secondary">{t('Changed')}</Badge>}
+                                                    </div>
+                                                )}
+                                            </td>
+                                        )}
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                </div>
+                <InputError message={errorUnder('roles')} />
+
+                {!toClient && anyScoped && (
+                    <div className="grid gap-2">
+                        <Label>{t('Assigned clients')}</Label>
+                        <div className="max-h-32 space-y-1 overflow-y-auto rounded border p-2">
+                            {clients
+                                .filter((client) => !accounts.some((row) => row.id === client.id))
+                                .map((client) => (
+                                    <label key={client.id} className="flex items-center gap-2 text-sm">
+                                        <Checkbox
+                                            checked={data.assigned_clients.includes(client.id)}
+                                            onCheckedChange={(checked) =>
+                                                setData(
+                                                    'assigned_clients',
+                                                    checked === true
+                                                        ? [...data.assigned_clients, client.id]
+                                                        : data.assigned_clients.filter((id) => id !== client.id),
+                                                )
+                                            }
+                                        />
+                                        {client.name}
+                                    </label>
+                                ))}
+                        </div>
+                        <p className="text-muted-foreground text-sm">{t('Given to every account here whose role is limited to assigned clients.')}</p>
+                        <InputError message={errorUnder('assigned_clients')} />
+                    </div>
+                )}
+
+                {/* Only where it changes something: an account with a
+                    password of its own keeps it whichever is chosen. */}
+                {!toClient && outside.length > 0 && (
+                    <fieldset className="grid gap-2">
+                        <legend className="mb-2 text-sm font-medium">{t('How they sign in')}</legend>
+                        <label className="flex items-start gap-2 text-sm">
+                            <input
+                                type="radio"
+                                name="bulk-sign-in"
+                                className="mt-1"
+                                checked={data.sign_in === 'keep'}
+                                onChange={() => setData('sign_in', 'keep')}
+                            />
+                            <span>
+                                <span className="font-medium">{t('Keep the sign-in they have')}</span>
+                                <span className="text-muted-foreground block">
+                                    {t('Directory and provider accounts go on signing in there. No password is set.')}
+                                </span>
+                            </span>
+                        </label>
+                        <label className={`flex items-start gap-2 text-sm ${passwordLinksAvailable ? '' : 'opacity-60'}`}>
+                            <input
+                                type="radio"
+                                name="bulk-sign-in"
+                                className="mt-1"
+                                disabled={!passwordLinksAvailable}
+                                checked={data.sign_in === 'link'}
+                                onChange={() => setData('sign_in', 'link')}
+                            />
+                            <span>
+                                <span className="font-medium">{t('Email each a link to set a password')}</span>
+                                <span className="text-muted-foreground block">
+                                    {passwordLinksAvailable
+                                        ? plural(
+                                              t,
+                                              outside.length,
+                                              '1 account stops using the directory or provider and chooses its own password. You never see it.',
+                                              ':count accounts stop using the directory or provider and each chooses its own password. You never see them.',
+                                          )
+                                        : t('Not available: staff here must sign in through a provider, so there is no password to set.')}
+                                </span>
+                            </span>
+                        </label>
+                        <InputError message={formErrors.sign_in} />
+                    </fieldset>
                 )}
 
                 {eligible.length > 0 && (
-                    <div className="space-y-3 text-sm">
-                        {toClient && (
-                            <div>
-                                <p className="font-medium">{t('Accounts')}</p>
-                                <p className="text-muted-foreground">{eligible.map((row) => row.name).join(', ')}</p>
-                            </div>
-                        )}
-                        <div>
-                            <p className="font-medium">{t('Will be revoked and cannot be undone')}</p>
-                            <ul className="text-muted-foreground list-inside list-disc">
-                                {revoked.filter(Boolean).length === 0 ? (
-                                    <li>{t('Nothing')}</li>
-                                ) : (
-                                    revoked.filter(Boolean).map((line) => <li key={String(line)}>{line}</li>)
-                                )}
-                            </ul>
-                        </div>
+                    <div className="space-y-1 text-sm">
+                        <p>
+                            <span className="font-medium">{t('Revoked, and cannot be undone:')}</span>{' '}
+                            <span className="text-muted-foreground">
+                                {revoked.filter(Boolean).length === 0 ? t('Nothing') : revoked.filter(Boolean).join(', ')}
+                            </span>
+                        </p>
                         <p className="text-muted-foreground">
-                            {t(
-                                'Files, group memberships and files shared with them are kept. An account that cannot be converted is skipped and listed afterwards.',
-                            )}
+                            {t('Files, groups and shared files are kept. Skipped accounts are listed afterwards.')}
                         </p>
                     </div>
                 )}

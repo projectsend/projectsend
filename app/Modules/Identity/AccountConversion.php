@@ -307,17 +307,29 @@ class AccountConversion
 
     /**
      * @param  list<int>  $assignedClients
+     * @param  bool  $passwordToFollow  move the account to a local
+     *                                  password without setting one here
      * @return array{managed_by_cleared: int}
      */
-    public function toStaff(User $target, int $roleId, array $assignedClients = [], ?string $password = null): array
-    {
+    public function toStaff(
+        User $target,
+        int $roleId,
+        array $assignedClients = [],
+        ?string $password = null,
+        bool $passwordToFollow = false,
+    ): array {
         $newPassword = is_string($password) && $password !== '' ? $password : null;
 
         // Enforced here and not only in the controller's rules, because
         // this is the invariant ("a staff account must have a credential
         // that will actually sign it in"), not a form's opinion.
         // Outside the transaction so a refusal writes nothing.
-        if ($newPassword === null && $this->requiresNewPassword($target)) {
+        //
+        // $passwordToFollow is the caller's promise that the person is
+        // being sent a link to choose one (BulkAccountConversion). The
+        // account is then local with a placeholder nobody knows until
+        // they use it, and "Forgot your password?" gives them another.
+        if ($newPassword === null && ! $passwordToFollow && $this->requiresNewPassword($target)) {
             throw ValidationException::withMessages([
                 'password' => $target->auth_source === AuthSource::Ldap
                     ? __('Set a password for this account. It signs in through your directory today, and staff accounts cannot do that on this installation.')
@@ -328,7 +340,7 @@ class AccountConversion
         // No password chosen and none needed: the account goes on signing
         // in where it does today. A password chosen is the administrator
         // deciding it signs in here from now on.
-        $source = $newPassword === null ? $target->auth_source : AuthSource::Local;
+        $source = $newPassword === null && ! $passwordToFollow ? $target->auth_source : AuthSource::Local;
 
         if ($source !== AuthSource::Local) {
             $this->guardOutsideAdministrator($target, $roleId);

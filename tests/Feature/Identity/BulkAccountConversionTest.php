@@ -7,9 +7,14 @@ use App\Modules\Audit\Action;
 use App\Modules\Audit\ActivityLog;
 use App\Modules\Identity\AuthSource;
 use App\Modules\Identity\Models\Role;
+use App\Modules\Identity\Notifications\ResetPasswordNotification;
 use App\Modules\Identity\Models\RolePermission;
 use App\Modules\Identity\Permissions\EnsureSystemRoles;
 use App\Modules\Identity\Permissions\SystemRole;
+use App\Modules\Identity\Social\SocialProvider;
+use App\Modules\Platform\Settings\Setting;
+use App\Modules\Platform\Settings\Settings;
+use Illuminate\Support\Facades\Notification;
 
 /*
  * Several accounts in one request. Each goes through the same guard and
@@ -199,4 +204,124 @@ test('the report is shown once on the convert screen', function () {
 
     $this->actingAs($this->admin)->get('/users/convert')
         ->assertInertia(fn ($page) => $page->where('report', null));
+});
+
+test('ten accounts are converted with three of them on a role of their own', function () {
+    $clients = User::factory()->client()->count(10)->create();
+    $manager = bulkRoleId(SystemRole::AccountManager);
+    $clientManager = bulkRoleId(SystemRole::ClientManager);
+
+    $this->actingAs($this->admin)
+        ->post('/users/convert/bulk', [
+            'direction' => 'to_staff',
+            'ids' => $clients->pluck('id')->all(),
+            'role_id' => bulkRoleId(SystemRole::Uploader),
+            'roles' => [
+                $clients[2]->id => $manager,
+                $clients[5]->id => $manager,
+                $clients[7]->id => $clientManager,
+            ],
+        ])
+        ->assertSessionHasNoErrors()
+        ->assertSessionHas('conversion_report', fn (array $report): bool => count($report['converted']) === 10);
+
+    $roles = User::query()->whereKey($clients->pluck('id'))->with('role')->get()
+        ->countBy(fn (User $user): string => (string) $user->role?->name);
+
+    expect($roles->all())->toEqualCanonicalizing([
+        SystemRole::Uploader->value => 7,
+        SystemRole::AccountManager->value => 2,
+        SystemRole::ClientManager->value => 1,
+    ]);
+});
+
+/*
+|--------------------------------------------------------------------------
+| Moving a batch to local passwords
+|--------------------------------------------------------------------------
+|
+| The batch still never sets a password. Each person whose password lived
+| somewhere else is emailed a link and chooses their own.
+|
+*/
+
+test('a batch can move directory accounts to a password each person chooses', function () {
+    Notification::fake();
+
+    $directory = User::factory()->client()->create();
+    $directory->forceFill(['auth_source' => AuthSource::Ldap])->save();
+    $placeholder = $directory->password;
+
+    $local = User::factory()->client()->create();
+    $localPassword = $local->password;
+
+    $this->actingAs($this->admin)
+        ->post('/users/convert/bulk', [
+            'direction' => 'to_staff',
+            'ids' => [$directory->id, $local->id],
+            'role_id' => bulkRoleId(SystemRole::Uploader),
+            'sign_in' => 'link',
+        ])
+        ->assertSessionHasNoErrors()
+        ->assertSessionHas('conversion_report', fn (array $report): bool => count($report['converted']) === 2
+            && $report['skipped'] === []
+            && $report['emailed'] === 1
+            && $report['not_emailed'] === []);
+
+    $directory->refresh();
+
+    // The account that was left out without this mode is converted, is
+    // local now, and nobody has been handed a password for it.
+    expect($directory->isStaff())->toBeTrue()
+        ->and($directory->auth_source)->toBe(AuthSource::Local)
+        ->and($directory->password)->toBe($placeholder);
+
+    Notification::assertSentTo($directory, ResetPasswordNotification::class, fn (ResetPasswordNotification $mail): bool => $mail->promoted);
+
+    // A password of their own is kept, so there is nothing to send.
+    expect($local->refresh()->isStaff())->toBeTrue()
+        ->and($local->password)->toBe($localPassword);
+
+    Notification::assertNotSentTo($local, ResetPasswordNotification::class);
+});
+
+test('without that choice nobody is emailed', function () {
+    Notification::fake();
+
+    $client = User::factory()->client()->create();
+
+    $this->actingAs($this->admin)
+        ->post('/users/convert/bulk', [
+            'direction' => 'to_staff',
+            'ids' => [$client->id],
+            'role_id' => bulkRoleId(SystemRole::Uploader),
+        ])
+        ->assertSessionHasNoErrors();
+
+    Notification::assertNothingSent();
+});
+
+// Staff made to sign in through a provider have no password at all, so a
+// link to set one would lead nowhere.
+test('password links are refused where staff must sign in through a provider', function () {
+    Notification::fake();
+    app(Settings::class)->set(Setting::StaffSignInProvider, SocialProvider::cases()[0]->value);
+
+    $client = User::factory()->client()->create();
+    $client->forceFill(['auth_source' => AuthSource::Ldap])->save();
+
+    $this->actingAs($this->admin)
+        ->post('/users/convert/bulk', [
+            'direction' => 'to_staff',
+            'ids' => [$client->id],
+            'role_id' => bulkRoleId(SystemRole::Uploader),
+            'sign_in' => 'link',
+        ])
+        ->assertInvalid('sign_in');
+
+    expect($client->refresh()->isClient())->toBeTrue();
+    Notification::assertNothingSent();
+
+    $this->actingAs($this->admin)->get('/users/convert')
+        ->assertInertia(fn ($page) => $page->where('password_links_available', false));
 });

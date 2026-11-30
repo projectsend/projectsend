@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace App\Modules\Identity;
 
 use App\Models\User;
+use App\Modules\Identity\Notifications\ResetPasswordNotification;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Throwable;
 
 /**
  * Converting several accounts in one request.
@@ -23,16 +26,21 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
  * forty accounts and silently leaving three behind would be worse than
  * converting none.
  *
- * A batch never sets passwords. One password typed once for many people
- * is a shared secret, so an account that needs one (see
- * AccountConversion::requiresNewPassword()) is reported and left for its
- * own row, where the password is chosen for that person.
+ * A batch never sets a password itself. One password typed once for many
+ * people is a shared secret, and the administrator would know all of
+ * them. There are two answers instead. By default an account that needs
+ * one (see AccountConversion::requiresNewPassword()) is reported and left
+ * for its own row. Or the whole batch is moved to local passwords, and
+ * every account that did not already have one is emailed a link to choose
+ * it, so nobody but its owner ever knows it.
  *
  * @phpstan-type Report array{
  *     direction: 'to_client'|'to_staff',
  *     converted: list<array{id: int, name: string, role: string|null}>,
  *     skipped: list<array{id: int, name: string, reason: string}>,
  *     missing: int,
+ *     emailed: int,
+ *     not_emailed: list<array{id: int, name: string}>,
  * }
  */
 class BulkAccountConversion
@@ -76,25 +84,61 @@ class BulkAccountConversion
         array $roles = [],
         array $assignedClients = [],
         int $missing = 0,
+        bool $emailPasswordLinks = false,
     ): array {
         $report = $this->emptyReport('to_staff', $missing);
 
         foreach ($targets as $target) {
             $roleId = $roles[$target->id] ?? $defaultRoleId;
 
-            $reason = $this->conversion->requiresNewPassword($target)
+            // An account with a password of its own keeps it either way,
+            // so it has nothing to be sent a link for.
+            $needsLink = $emailPasswordLinks && $target->auth_source !== AuthSource::Local;
+
+            $reason = ! $emailPasswordLinks && $this->conversion->requiresNewPassword($target)
                 ? __('Needs a password. Convert this account on its own to set one.')
-                : $this->attempt(function () use ($actor, $target, $roleId, $assignedClients): void {
+                : $this->attempt(function () use ($actor, $target, $roleId, $assignedClients, $needsLink): void {
                     $this->conversion->guardToStaff($actor, $target);
                     $this->conversion->toStaff(
                         $target,
                         $roleId,
                         // Nobody is their own assigned client.
                         array_values(array_diff($assignedClients, [$target->id])),
+                        passwordToFollow: $needsLink,
                     );
                 });
 
             $report = $this->record($report, $target, $reason);
+
+            if ($reason === null && $needsLink) {
+                $report = $this->sendPasswordLink($report, $target);
+            }
+        }
+
+        return $report;
+    }
+
+    /**
+     * Email the link the conversion promised.
+     *
+     * A failure here does not undo the conversion: the account is staff
+     * and local, and "Forgot your password?" sends its owner the same
+     * link. It is reported so the administrator can tell them to use it.
+     * The notification is queued, so what can be caught here is failing
+     * to queue it; a mail server that refuses it later shows in the
+     * failed jobs, as for every other email.
+     *
+     * @param  Report  $report
+     * @return Report
+     */
+    private function sendPasswordLink(array $report, User $target): array
+    {
+        try {
+            $target->notify(new ResetPasswordNotification(Password::createToken($target), promoted: true));
+            $report['emailed']++;
+        } catch (Throwable $e) {
+            report($e);
+            $report['not_emailed'][] = ['id' => $target->id, 'name' => $target->name];
         }
 
         return $report;
@@ -125,7 +169,14 @@ class BulkAccountConversion
      */
     private function emptyReport(string $direction, int $missing): array
     {
-        return ['direction' => $direction, 'converted' => [], 'skipped' => [], 'missing' => $missing];
+        return [
+            'direction' => $direction,
+            'converted' => [],
+            'skipped' => [],
+            'missing' => $missing,
+            'emailed' => 0,
+            'not_emailed' => [],
+        ];
     }
 
     /**

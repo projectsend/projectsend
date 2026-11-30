@@ -13,6 +13,7 @@ use App\Modules\Identity\AccountConversion;
 use App\Modules\Identity\BulkAccountConversion;
 use App\Modules\Identity\Models\Role;
 use App\Modules\Identity\StaffAccounts;
+use App\Modules\Identity\StaffSignInPolicy;
 use App\Modules\Identity\UserType;
 use App\Support\Pagination;
 use Illuminate\Database\Eloquent\Builder;
@@ -57,6 +58,7 @@ class AccountConversionController extends Controller
         private readonly DeletedAccountContent $accountContent,
         private readonly ApiTokens $apiTokens,
         private readonly StaffLibraryScope $library,
+        private readonly StaffSignInPolicy $staffSignIn,
     ) {}
 
     public function index(Request $request): Response
@@ -155,6 +157,8 @@ class AccountConversionController extends Controller
             // What the last batch did, once: who was converted and, more
             // to the point, who was not and why.
             'report' => $request->session()->get('conversion_report'),
+            // Whether a batch may move accounts to local passwords.
+            'password_links_available' => $this->staffSignIn->configuredProvider() === null,
         ]);
     }
 
@@ -250,6 +254,11 @@ class AccountConversionController extends Controller
                 'role_id' => ['required', 'integer', Rule::in($assignable)],
                 'roles' => ['array'],
                 'roles.*' => ['integer', Rule::in($assignable)],
+                // `keep` leaves each account signing in where it does;
+                // `link` moves the batch to local passwords and emails
+                // each person a link to choose theirs. Not offered where
+                // staff must use a provider: no password is accepted there.
+                'sign_in' => ['sometimes', Rule::in($this->staffSignIn->configuredProvider() === null ? ['keep', 'link'] : ['keep'])],
                 'assigned_clients' => ['array'],
                 'assigned_clients.*' => [
                     'integer',
@@ -279,6 +288,7 @@ class AccountConversionController extends Controller
                 $roles,
                 array_map(intval(...), array_values($staff['assigned_clients'] ?? [])),
                 count($ids) - $targets->count(),
+                emailPasswordLinks: ($staff['sign_in'] ?? 'keep') === 'link',
             );
         }
 

@@ -171,7 +171,7 @@ class AccountConversion
     {
         $required = $this->signIn->configuredProvider();
 
-        if ($target->auth_source === AuthSource::Ldap) {
+        if ($this->signsInThroughDirectory($target)) {
             // Read once: the convert screen asks this of every row.
             $this->directoryServesStaff ??= LdapSettings::current()->allowsStaffSignIn();
 
@@ -201,7 +201,23 @@ class AccountConversion
      */
     public function requiresNewPassword(User $target): bool
     {
-        return $target->auth_source !== AuthSource::Local && ! $this->keepsSignInSource($target);
+        return ($target->auth_source !== AuthSource::Local || $this->signsInThroughDirectory($target))
+            && ! $this->keepsSignInSource($target);
+    }
+
+    /**
+     * Whether the directory is what signs this client in today.
+     *
+     * Not only `ldap`: a client created here (invited, imported, migrated
+     * from v1) who signs in with the directory password keeps `local` and
+     * is stamped with an `ldap_dn` (LdapAuthenticator::stamp()). That stamp
+     * is written only after a bind with a verified address, or by
+     * provisioning and sync on `ldap` accounts, so it is proof, not a guess.
+     */
+    private function signsInThroughDirectory(User $target): bool
+    {
+        return $target->auth_source === AuthSource::Ldap
+            || ($target->auth_source === AuthSource::Local && $target->isClient() && $target->ldap_dn !== null);
     }
 
     /**
@@ -331,7 +347,7 @@ class AccountConversion
         // they use it, and "Forgot your password?" gives them another.
         if ($newPassword === null && ! $passwordToFollow && $this->requiresNewPassword($target)) {
             throw ValidationException::withMessages([
-                'password' => $target->auth_source === AuthSource::Ldap
+                'password' => $this->signsInThroughDirectory($target)
                     ? __('Set a password for this account. It signs in through your directory today, and staff accounts cannot do that on this installation.')
                     : __('Set a password for this account. It has never had one, and it has no connected provider that staff can sign in with.'),
             ]);
@@ -340,7 +356,13 @@ class AccountConversion
         // No password chosen and none needed: the account goes on signing
         // in where it does today. A password chosen is the administrator
         // deciding it signs in here from now on.
-        $source = $newPassword === null && ! $passwordToFollow ? $target->auth_source : AuthSource::Local;
+        // A local client that signs in through the directory moves to
+        // `ldap` here, or servesAccount() would refuse it once it is staff.
+        $source = match (true) {
+            $newPassword !== null || $passwordToFollow => AuthSource::Local,
+            $this->signsInThroughDirectory($target) && $this->keepsSignInSource($target) => AuthSource::Ldap,
+            default => $target->auth_source,
+        };
 
         if ($source !== AuthSource::Local) {
             $this->guardOutsideAdministrator($target, $roleId);

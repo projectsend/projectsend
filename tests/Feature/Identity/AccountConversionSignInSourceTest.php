@@ -155,6 +155,26 @@ test('the promoted account signs in with its directory username too', function (
     $this->assertAuthenticatedAs($client->refresh());
 });
 
+// A client created here (invited, imported, migrated) who signs in with
+// the directory password is stamped with a DN but keeps `local`.
+test('a local client that signs in through the directory keeps it after promotion', function () {
+    keepDirectory(['jordan@example.test' => ['password' => 'directory-pass']]);
+    $client = User::factory()->client()->create(['email' => 'jordan@example.test']);
+
+    $this->post('/login', ['email' => 'jordan@example.test', 'password' => 'directory-pass'])
+        ->assertSessionHasNoErrors();
+    $this->post('/logout');
+    expect($client->refresh()->ldap_dn)->not->toBeNull()
+        ->and(app(AccountConversion::class)->keepsSignInSource($client))->toBeTrue();
+
+    app(AccountConversion::class)->toStaff($client, keepRoleId(SystemRole::Uploader));
+
+    $this->post('/login', ['email' => 'jordan@example.test', 'password' => 'directory-pass'])
+        ->assertSessionHasNoErrors();
+    $this->assertAuthenticatedAs($client->refresh());
+    expect($client->auth_source)->toBe(AuthSource::Ldap);
+});
+
 // The rule the client-only gate was there for, kept: a staff account made
 // here is not reachable through a directory entry with its address.
 test('staff with a password of their own still never reach the directory', function () {

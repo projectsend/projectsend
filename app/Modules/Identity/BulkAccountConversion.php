@@ -93,7 +93,8 @@ class BulkAccountConversion
 
             // An account with a password of its own keeps it either way,
             // so it has nothing to be sent a link for.
-            $needsLink = $emailPasswordLinks && $target->auth_source !== AuthSource::Local;
+            $needsLink = $emailPasswordLinks
+                && ($target->auth_source !== AuthSource::Local || $this->conversion->requiresNewPassword($target));
 
             $reason = ! $emailPasswordLinks && $this->conversion->requiresNewPassword($target)
                 ? (string) __('Needs a password. Convert this account on its own to set one.')

@@ -373,20 +373,18 @@ export default function LdapSettingsPage({ ldap, encryptions, extension_availabl
                                 onCheckedChange={(checked) => form.setData('staff_sign_in', checked === true)}
                             />
                             <div className="grid gap-1">
-                                <Label htmlFor="staff_sign_in">{t('Let clients promoted to staff keep signing in through the directory')}</Label>
+                                <Label htmlFor="staff_sign_in">{t('Promoted staff keep their directory password')}</Label>
                                 <p className="text-muted-foreground text-sm">
                                     {form.data.staff_sign_in
                                         ? t(
-                                              'When you convert a directory client to staff you can leave their sign-in as it is. They go on using their directory password, and no password is stored here.',
+                                              'When you convert a directory client to staff, they keep signing in with their directory password. No password is stored here.',
                                           )
                                         : t(
-                                              'Converting a directory client to staff asks you for a new password, and their directory password stops working for that account.',
+                                              'When you convert a directory client to staff, you must set a new password for them. Their directory password stops working.',
                                           )}
                                 </p>
                                 <p className="text-muted-foreground text-sm">
-                                    {t(
-                                        'The directory still never creates a staff account, and staff with a password of their own never sign in through it.',
-                                    )}
+                                    {t('The directory never creates staff accounts. Staff who have a password here sign in with that password only.')}
                                 </p>
                                 <InputError message={form.errors.staff_sign_in} />
                             </div>

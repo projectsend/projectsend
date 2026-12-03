@@ -9,6 +9,7 @@ use App\Modules\Files\Access\StaffLibraryScope;
 use App\Modules\Files\Folders\FolderReach;
 use App\Modules\Groups\Models\Group;
 use App\Support\Concerns\HasUniqueSlug;
+use App\Support\Concerns\ValidatesIntegerRouteKeys;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -34,6 +35,7 @@ class Folder extends Model
 {
     use HasUniqueSlug;
     use SoftDeletes;
+    use ValidatesIntegerRouteKeys;
 
     public const MAX_DEPTH = 10;
 

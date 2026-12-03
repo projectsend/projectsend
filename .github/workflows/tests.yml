@@ -65,15 +65,20 @@ jobs:
   ci:
     runs-on: ubuntu-latest
 
-    # This job has no MySQL/db service — it's SQLite-only (see
-    # phpunit.xml) — but .env.example's DB_CONNECTION=mysql/DB_HOST=db is
-    # for the local docker-compose stack. Bare artisan calls that run
-    # outside phpunit.xml's env (composer's package:discover,
-    # key:generate) would otherwise try to reach a "db" host that
-    # doesn't exist here. Same story for CACHE_STORE: every process
-    # boot reads a mail-config cache entry (PlatformServiceProvider::
-    # boot() -> MailConfigApplier::apply()), which needs a store that
-    # works without a migrated schema this early.
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: projectsend_test
+          POSTGRES_USER: projectsend
+          POSTGRES_PASSWORD: projectsend_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U projectsend -d projectsend_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+
+    # Artisan boots before the schema exists during dependency installation.
     env:
       CACHE_STORE: array
       DB_CONNECTION: sqlite
@@ -92,6 +97,7 @@ jobs:
         with:
           php-version: 8.4
           tools: composer:v2
+          extensions: pdo_pgsql
           coverage: xdebug
 
       - name: Setup Node
@@ -152,3 +158,13 @@ jobs:
         run: ./vendor/bin/pest --parallel
         env:
           DB_DATABASE: ':memory:'
+
+      - name: Tests on PostgreSQL 17
+        run: ./vendor/bin/pest --parallel
+        env:
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: projectsend_test
+          DB_USERNAME: projectsend
+          DB_PASSWORD: projectsend_test

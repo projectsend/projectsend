@@ -7,6 +7,7 @@ namespace App\Modules\Groups\Models;
 use App\Models\User;
 use App\Modules\Identity\UserType;
 use App\Support\Concerns\HasUniqueSlug;
+use App\Support\Concerns\ValidatesIntegerRouteKeys;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -26,6 +27,7 @@ class Group extends Model
 {
     use HasUniqueSlug;
     use SoftDeletes;
+    use ValidatesIntegerRouteKeys;
 
     protected $guarded = [];
 

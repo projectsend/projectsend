@@ -16,6 +16,7 @@ use App\Modules\Files\Versions\FileVersions;
 use App\Modules\Groups\Models\Group;
 use App\Modules\Identity\Erasure\SelfDeletion;
 use App\Support\Concerns\HasUniqueSlug;
+use App\Support\Concerns\ValidatesIntegerRouteKeys;
 use Database\Factories\FileFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -68,6 +69,7 @@ class File extends Model
 
     use HasUniqueSlug;
     use SoftDeletes;
+    use ValidatesIntegerRouteKeys;
 
     protected $guarded = [];
 

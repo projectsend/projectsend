@@ -429,7 +429,7 @@ take_backup() {
     connection="$(env_value DB_CONNECTION)"; connection="${connection:-mysql}"
     database="$(env_value DB_DATABASE)"
     host="$(env_value DB_HOST)"; host="${host:-127.0.0.1}"
-    port="$(env_value DB_PORT)"; port="${port:-3306}"
+    port="$(env_value DB_PORT)"
     user="$(env_value DB_USERNAME)"
     password="$(env_value DB_PASSWORD)"
     stamp="$(date -u +%Y%m%d-%H%M%S)"
@@ -446,13 +446,13 @@ take_backup() {
             # Password through the environment: an argument would be
             # readable in `ps` by every user on the machine.
             MYSQL_PWD="$password" mysqldump --single-transaction --routines --triggers \
-                -h "$host" -P "$port" -u "$user" "$database" > "$target" \
+                -h "$host" -P "${port:-3306}" -u "$user" "$database" > "$target" \
                 || fail "The database dump failed. Nothing has been changed — fix this, or re-run without --backup once you have a backup of your own."
             ;;
         pgsql)
             target="$BACKUP_DIR/projectsend-$INSTALLED_VERSION-$stamp.sql"
             say "Dumping the database to $target"
-            PGPASSWORD="$password" pg_dump -h "$host" -p "$port" -U "$user" "$database" > "$target" \
+            PGPASSWORD="$password" pg_dump -h "$host" -p "${port:-5432}" -U "$user" "$database" > "$target" \
                 || fail "The database dump failed. Nothing has been changed."
             ;;
         sqlite)

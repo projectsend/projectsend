@@ -59,7 +59,7 @@ class ClientFilesController extends Controller
 
         $files = File::query()->visibleToClient($client)
             ->when($search !== '', fn (Builder $q) => $q->where(fn (Builder $w) => $w
-                ->where('name', 'like', "%{$search}%")->orWhere('original_name', 'like', "%{$search}%")))
+                ->whereLike('name', "%{$search}%")->orWhereLike('original_name', "%{$search}%")))
             ->when($owner === 'uploaded', fn (Builder $q) => $q->where('uploaded_by', $client->id))
             ->when($owner === 'shared', fn (Builder $q) => $q->where('uploaded_by', '!=', $client->id))
             ->with('uploader', 'categories')

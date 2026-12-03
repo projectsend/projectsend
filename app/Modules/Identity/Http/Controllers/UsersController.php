@@ -69,8 +69,8 @@ class UsersController extends Controller
             ->where('type', UserType::Staff)
             ->with('role')
             ->when($filters['search'], fn (Builder $query, string $search) => $query->where(fn (Builder $q) => $q
-                ->where('name', 'like', "%{$search}%")
-                ->orWhere('email', 'like', "%{$search}%")))
+                ->whereLike('name', "%{$search}%")
+                ->orWhereLike('email', "%{$search}%")))
             ->when($filters['role'], fn (Builder $query, string $role) => $query->where('role_id', (int) $role))
             ->when($filters['status'], fn (Builder $query, string $status) => $query->where('active', $status === 'active'))
             ->orderBy('name')

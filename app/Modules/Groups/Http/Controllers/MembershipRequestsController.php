@@ -59,8 +59,8 @@ class MembershipRequestsController extends Controller
             ->approvableBy($viewer)
             ->with(['group', 'user'])
             ->when($filters['search'], fn (Builder $query, string $search) => $query->where(fn (Builder $q) => $q
-                ->whereHas('user', fn (Builder $u) => $u->where('name', 'like', "%{$search}%")->orWhere('email', 'like', "%{$search}%"))
-                ->orWhereHas('group', fn (Builder $g) => $g->where('name', 'like', "%{$search}%"))))
+                ->whereHas('user', fn (Builder $u) => $u->whereLike('name', "%{$search}%")->orWhereLike('email', "%{$search}%"))
+                ->orWhereHas('group', fn (Builder $g) => $g->whereLike('name', "%{$search}%"))))
             ->orderBy('created_at')
             ->paginate(25)
             ->withQueryString()

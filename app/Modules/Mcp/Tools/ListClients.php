@@ -60,7 +60,7 @@ class ListClients extends ToolBase
 
         if (isset($validated['query']) && $validated['query'] !== '') {
             $term = '%'.$validated['query'].'%';
-            $query->where(fn ($q) => $q->where('name', 'like', $term)->orWhere('email', 'like', $term));
+            $query->where(fn ($q) => $q->whereLike('name', $term)->orWhereLike('email', $term));
         }
 
         $total = (clone $query)->count();

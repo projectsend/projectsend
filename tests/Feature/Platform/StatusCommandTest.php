@@ -164,6 +164,8 @@ test('storage is what the installation holds, wherever the bytes went', function
 
     $storage = statusJson()['storage'];
 
+    ksort($storage['by_disk']);
+
     expect($storage['bytes'])->toBe(1350)
         ->and($storage['files'])->toBe(3)
         // Split by disk, which is the only way to see what is still

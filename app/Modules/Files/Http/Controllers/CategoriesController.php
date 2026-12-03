@@ -41,7 +41,7 @@ class CategoriesController extends Controller
 
         $categories = Category::query()
             ->withCount('files')
-            ->when($filters['search'], fn (Builder $query, string $search) => $query->where('name', 'like', "%{$search}%"))
+            ->when($filters['search'], fn (Builder $query, string $search) => $query->whereLike('name', "%{$search}%"))
             ->orderBy('name')
             ->get()
             ->map(fn (Category $category): array => [

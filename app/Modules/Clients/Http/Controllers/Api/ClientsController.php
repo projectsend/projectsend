@@ -85,8 +85,8 @@ class ClientsController extends Controller
         if (($filters['search'] ?? null) !== null) {
             $search = $filters['search'];
             $query->where(fn (Builder $inner) => $inner
-                ->where('name', 'like', "%{$search}%")
-                ->orWhere('email', 'like', "%{$search}%"));
+                ->whereLike('name', "%{$search}%")
+                ->orWhereLike('email', "%{$search}%"));
         }
 
         if (($filters['status'] ?? null) !== null) {

@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Laravel\Sanctum\PersonalAccessToken;
 use Tests\Support\McpWorld;
@@ -739,11 +740,11 @@ it('prunes what the tables no longer need, and expires what ran out', function (
     $client = McpClient::query()->first();
     $stale = McpConnection::query()->create([
         'mcp_client_id' => $client?->getKey(), 'user_id' => $staff->getKey(), 'scopes' => ['mcp:read'],
-        'family' => 'f1', 'refresh_expires_at' => now()->addDay(), 'revoked_at' => now()->subDays(31), 'created_at' => now()->subDays(40),
+        'family' => (string) Str::uuid(), 'refresh_expires_at' => now()->addDay(), 'revoked_at' => now()->subDays(31), 'created_at' => now()->subDays(40),
     ]);
     $ranOut = McpConnection::query()->create([
         'mcp_client_id' => $client?->getKey(), 'user_id' => $staff->getKey(), 'scopes' => ['mcp:read'],
-        'family' => 'f2', 'refresh_expires_at' => now()->subDay(), 'access_token_id' => PersonalAccessToken::query()->first()?->getKey(),
+        'family' => (string) Str::uuid(), 'refresh_expires_at' => now()->subDay(), 'access_token_id' => PersonalAccessToken::query()->first()?->getKey(),
     ]);
     $orphan = McpClient::query()->create([
         'client_id' => 'orphan', 'client_id_hash' => McpClient::hashOf('orphan'), 'kind' => 'dcr', 'name' => 'Old', 'redirect_uris' => ['https://a.example/cb'],
@@ -760,7 +761,7 @@ it('prunes what the tables no longer need, and expires what ran out', function (
         ->and(PersonalAccessToken::query()->count())->toBe(0);
 
     // The live connection is untouched, though its access token went with the one that ran out.
-    expect(McpConnection::query()->find(McpConnection::query()->where('family', '!=', 'f2')->whereNull('revoked_at')->value('id')))->not->toBeNull()
+    expect(McpConnection::query()->find(McpConnection::query()->where('family', '!=', $ranOut->family)->whereNull('revoked_at')->value('id')))->not->toBeNull()
         ->and(oauthRefresh($live['refresh_token'])->status())->toBe(200);
 });
 

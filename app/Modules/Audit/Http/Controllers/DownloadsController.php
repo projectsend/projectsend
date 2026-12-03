@@ -107,7 +107,7 @@ class DownloadsController extends Controller
             // a join: a file or an account deleted since is still findable
             // by the name it went out under, which is often exactly what
             // this page is being asked.
-            ->when($filters['file'], fn (Builder $query, string $file) => $query->where('subject_name', 'like', "%{$file}%"))
+            ->when($filters['file'], fn (Builder $query, string $file) => $query->whereLike('subject_name', "%{$file}%"))
             // Only rows with a real account can match a name. The two
             // anonymous flavours ("Public link", "Public listing") are
             // labels this page prints, not stored values, so a search for

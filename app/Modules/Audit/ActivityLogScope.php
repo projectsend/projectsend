@@ -170,7 +170,7 @@ class ActivityLogScope
      */
     public function whereActorNameLike(Builder $query, User $viewer, string $term): Builder
     {
-        $query->where('actor_name', 'like', '%'.$term.'%');
+        $query->whereLike('actor_name', '%'.$term.'%');
 
         if (! $this->identity->isNarrowed($viewer)) {
             return $query;

@@ -145,9 +145,9 @@ class FilesController extends Controller
         if (($filters['search'] ?? null) !== null) {
             $search = $filters['search'];
             $query->where(fn (Builder $inner) => $inner
-                ->where('files.name', 'like', "%{$search}%")
-                ->orWhere('files.description', 'like', "%{$search}%")
-                ->orWhere('files.original_name', 'like', "%{$search}%"));
+                ->whereLike('files.name', "%{$search}%")
+                ->orWhereLike('files.description', "%{$search}%")
+                ->orWhereLike('files.original_name', "%{$search}%"));
         }
 
         // Two overlapping questions, kept apart on purpose.

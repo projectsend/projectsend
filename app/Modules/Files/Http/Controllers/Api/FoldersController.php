@@ -78,7 +78,7 @@ class FoldersController extends Controller
         }
 
         if (($filters['search'] ?? null) !== null) {
-            $query->where('folders.name', 'like', '%'.$filters['search'].'%');
+            $query->whereLike('folders.name', '%'.$filters['search'].'%');
         }
 
         $page = $this->polling->paginate($request, $query, 'folders');

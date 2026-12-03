@@ -37,7 +37,7 @@ class ClientCustomFieldsController extends Controller
         $search = $validated['search'] ?? null;
 
         $fields = ClientCustomField::query()
-            ->when($search, fn (Builder $query, string $term) => $query->where('label', 'like', "%{$term}%"))
+            ->when($search, fn (Builder $query, string $term) => $query->whereLike('label', "%{$term}%"))
             ->orderBy('sort_order')
             ->orderBy('id')
             ->get()

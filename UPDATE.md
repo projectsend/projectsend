@@ -37,9 +37,12 @@ released links to the same thing.
            --single-transaction --routines --triggers \
            projectsend > projectsend-before-update.sql
 
-   # Your own server
+   # MySQL on your own server
    mysqldump -u projectsend -p --single-transaction --routines --triggers \
        projectsend > projectsend-before-update.sql
+
+   # PostgreSQL 17 on your own server
+   pg_dump -h 127.0.0.1 -U projectsend projectsend > projectsend-before-update.sql
    ```
 
 2. **Back up the uploads and `.env`.** On Docker these live on the `storage` volume (or the host

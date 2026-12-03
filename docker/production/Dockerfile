@@ -42,6 +42,7 @@ RUN apk add --no-cache \
         supervisor \
         su-exec \
         icu-dev \
+        libpq-dev \
         libzip-dev \
         libpng-dev \
         libjpeg-turbo-dev \
@@ -58,6 +59,7 @@ RUN apk add --no-cache \
     && docker-php-ext-install -j"$(nproc)" \
         bcmath \
         pdo_mysql \
+        pdo_pgsql \
         intl \
         zip \
         gd \

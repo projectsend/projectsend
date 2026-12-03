@@ -43,6 +43,18 @@ test('a group can be created, listed, and updated', function () {
     );
 });
 
+test('group search matches names and descriptions regardless of case', function () {
+    Group::query()->create(['name' => 'Studio Clients']);
+    Group::query()->create(['name' => 'Production', 'description' => 'Studio partners']);
+    Group::query()->create(['name' => 'Internal']);
+
+    $this->actingAs($this->admin)->get('/groups?search=studio')->assertInertia(
+        fn (AssertableInertia $page) => $page->has('groups', 2)
+            ->where('groups.0.name', 'Production')
+            ->where('groups.1.name', 'Studio Clients'),
+    );
+});
+
 test('a private group has no public URL in the groups list', function () {
     $this->actingAs($this->admin);
     Group::query()->create(['name' => 'Internal Only', 'public' => false]);

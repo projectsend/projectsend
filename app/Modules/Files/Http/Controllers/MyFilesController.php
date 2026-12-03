@@ -128,12 +128,12 @@ class MyFilesController extends Controller
             // context in the portal rows.
             $current = null;
             $folders = $searching
-                ? Folder::query()->visibleToClient($client)->where('name', 'like', "%{$search}%")
+                ? Folder::query()->visibleToClient($client)->whereLike('name', "%{$search}%")
                 : Folder::query()->whereRaw('1 = 0');
 
             $filesQuery = File::query()->visibleToClient($client)
                 ->when($searching, fn (Builder $q) => $q
-                    ->where(fn (Builder $w) => $w->where('name', 'like', "%{$search}%")->orWhere('original_name', 'like', "%{$search}%")));
+                    ->where(fn (Builder $w) => $w->whereLike('name', "%{$search}%")->orWhereLike('original_name', "%{$search}%")));
         } else {
             // The folder being browsed must itself be visible to the client.
             $current = null;

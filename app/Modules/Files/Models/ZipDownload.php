@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Files\Models;
 
 use App\Models\User;
+use App\Support\Concerns\ValidatesIntegerRouteKeys;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Carbon;
@@ -31,6 +32,8 @@ use Illuminate\Support\Carbon;
  */
 class ZipDownload extends Model
 {
+    use ValidatesIntegerRouteKeys;
+
     public const STATUS_PENDING = 'pending';
 
     public const STATUS_READY = 'ready';

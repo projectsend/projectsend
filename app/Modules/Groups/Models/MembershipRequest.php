@@ -6,6 +6,7 @@ namespace App\Modules\Groups\Models;
 
 use App\Models\User;
 use App\Modules\Files\Access\StaffLibraryScope;
+use App\Support\Concerns\ValidatesIntegerRouteKeys;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -23,6 +24,8 @@ use Illuminate\Support\Carbon;
  */
 class MembershipRequest extends Model
 {
+    use ValidatesIntegerRouteKeys;
+
     public const STATUS_PENDING = 'pending';
 
     public const STATUS_DENIED = 'denied';

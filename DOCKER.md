@@ -20,6 +20,24 @@ Read this before you put real files in ProjectSend, not after.
 
 ---
 
+## Using an external PostgreSQL 17 database
+
+For a fresh installation with PostgreSQL 17, use an application image built with the
+`pdo_pgsql` extension. Create a UTF-8 database owned by the application user as described in
+[the installation guide](INSTALL.md#step-2--create-the-database).
+
+In `compose.example.yaml`, set the app's `DB_CONNECTION` to `pgsql`, `DB_HOST` to your
+PostgreSQL host, and `DB_PORT` to `5432`. Set `DB_DATABASE`, `DB_USERNAME` and `DB_PASSWORD`
+to match the database. Remove the MySQL `db` service and its entry under `app.depends_on`.
+The app runs the migrations on startup. Back up this external database with `pg_dump` and
+the application storage volume as described below. Keep the application stopped while restoring
+to an empty PostgreSQL database owned by the application user.
+
+```sh
+pg_dump -h postgres.example.com -U projectsend projectsend > projectsend.sql
+psql -X --set=ON_ERROR_STOP=1 -h postgres.example.com -U projectsend -d projectsend < projectsend.sql
+```
+
 ## The two things that matter
 
 Everything ProjectSend cannot regenerate lives in exactly two Docker volumes:

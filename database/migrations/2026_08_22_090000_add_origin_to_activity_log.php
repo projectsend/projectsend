@@ -41,9 +41,7 @@ return new class extends Migration
         // text: MySQL's `json` column type stores a normalised document,
         // so the value comes back as `{"via": "api"}` — with a space that
         // a naive `%"via":"api"%` pattern misses entirely, silently
-        // relabelling every historical API action as a UI one. The JSON
-        // operator is also the only form that works on both MySQL and the
-        // SQLite the test suite runs on.
+        // relabelling every historical API action as a UI one.
         DB::table('activity_log')
             ->where('context->via', 'api')
             ->update([
@@ -51,20 +49,8 @@ return new class extends Migration
                 // Those entries recorded the token's name in the context
                 // bag; lift it into the column so the log reads the same
                 // for them as for everything written after this.
-                'api_token_name' => DB::raw($this->jsonExtract('context', 'api_token')),
+                'api_token_name' => DB::raw(DB::connection()->getQueryGrammar()->wrap('context->api_token')),
             ]);
-    }
-
-    /**
-     * MySQL and SQLite spell "read this JSON key as text" differently, and
-     * this migration has to run on both — MySQL in production, SQLite in
-     * the test suite.
-     */
-    private function jsonExtract(string $column, string $key): string
-    {
-        return DB::connection()->getDriverName() === 'sqlite'
-            ? "json_extract({$column}, '$.{$key}')"
-            : "json_unquote(json_extract({$column}, '$.{$key}'))";
     }
 
     public function down(): void

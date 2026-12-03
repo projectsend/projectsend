@@ -58,7 +58,7 @@ class ListFiles extends ToolBase
 
         if (isset($validated['query']) && $validated['query'] !== '') {
             $term = '%'.$validated['query'].'%';
-            $query->where(fn ($q) => $q->where('name', 'like', $term)->orWhere('description', 'like', $term));
+            $query->where(fn ($q) => $q->whereLike('name', $term)->orWhereLike('description', $term));
         }
 
         if (isset($validated['since'])) {

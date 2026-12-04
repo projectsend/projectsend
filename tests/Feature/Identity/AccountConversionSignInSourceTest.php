@@ -63,7 +63,8 @@ function keepDirectoryClient(string $email = 'jordan@example.test'): User
 
     $client->forceFill([
         'auth_source' => AuthSource::Ldap,
-        'ldap_dn' => 'uid=jordan,ou=people,dc=example,dc=test',
+        // The entry FakeLdapDirectory finds for this address.
+        'ldap_dn' => "uid={$email},ou=people,dc=example,dc=test",
         'ldap_synced_at' => now(),
     ])->save();
 
@@ -153,6 +154,66 @@ test('the promoted account signs in with its directory username too', function (
         ->assertSessionHasNoErrors();
 
     $this->assertAuthenticatedAs($client->refresh());
+});
+
+// The directory finds an account by address. A promoted staff account must
+// still answer only to the entry it came from: if that entry goes and the
+// address turns up on somebody else's, that somebody does not get staff.
+test('promoted staff are refused when a different directory entry now holds their address', function () {
+    keepDirectory(['jordan@example.test' => ['password' => 'directory-pass']]);
+    $client = keepDirectoryClient();
+    app(AccountConversion::class)->toStaff($client, keepRoleId(SystemRole::SystemAdministrator));
+
+    keepDirectory(['jordan@example.test' => [
+        'password' => 'someone-elses-pass',
+        'dn' => 'uid=mallory,ou=people,dc=example,dc=test',
+    ]]);
+
+    $this->post('/login', ['email' => 'jordan@example.test', 'password' => 'someone-elses-pass'])
+        ->assertSessionHasErrors('email');
+
+    $this->assertGuest();
+    expect($client->refresh()->ldap_dn)->toBe('uid=jordan@example.test,ou=people,dc=example,dc=test');
+});
+
+test('promoted staff still sign in when the directory spells their entry with other case or spacing', function () {
+    keepDirectory(['jordan@example.test' => ['password' => 'directory-pass']]);
+    $client = keepDirectoryClient();
+    app(AccountConversion::class)->toStaff($client, keepRoleId(SystemRole::Uploader));
+
+    keepDirectory(['jordan@example.test' => [
+        'password' => 'directory-pass',
+        'dn' => 'UID=jordan@example.test, OU=People, DC=example, DC=test',
+    ]]);
+
+    $this->post('/login', ['email' => 'jordan@example.test', 'password' => 'directory-pass'])
+        ->assertSessionHasNoErrors();
+
+    $this->assertAuthenticatedAs($client->refresh());
+});
+
+// A pin: clients are matched by address, as before.
+test('a directory client still signs in when its entry has changed', function () {
+    $client = keepDirectoryClient();
+
+    keepDirectory(['jordan@example.test' => [
+        'password' => 'directory-pass',
+        'dn' => 'uid=jordan,ou=moved,dc=example,dc=test',
+    ]]);
+
+    $this->post('/login', ['email' => 'jordan@example.test', 'password' => 'directory-pass'])
+        ->assertSessionHasNoErrors();
+
+    $this->assertAuthenticatedAs($client->refresh());
+});
+
+test('a directory client with no recorded entry needs a password to be promoted', function () {
+    keepDirectory(['jordan@example.test' => ['password' => 'directory-pass']]);
+    $client = keepDirectoryClient();
+    $client->forceFill(['ldap_dn' => null])->save();
+
+    expect(app(AccountConversion::class)->requiresNewPassword($client))->toBeTrue()
+        ->and(app(AccountConversion::class)->keepsSignInSource($client))->toBeFalse();
 });
 
 // A client created here (invited, imported, migrated) who signs in with

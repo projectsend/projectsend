@@ -175,7 +175,10 @@ class AccountConversion
             // Read once: the convert screen asks this of every row.
             $this->directoryServesStaff ??= LdapSettings::current()->allowsStaffSignIn();
 
-            return $required === null && $this->directoryServesStaff;
+            // Once staff, the account answers only to the entry recorded
+            // here (LdapAuthenticator::attempt()). With none recorded it
+            // would answer to nothing, so it needs a password instead.
+            return $required === null && $this->directoryServesStaff && $target->ldap_dn !== null;
         }
 
         if ($target->auth_source !== AuthSource::Social) {

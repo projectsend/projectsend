@@ -71,7 +71,32 @@ class LdapAuthenticator
 
         Cache::forget(self::BREAKER_KEY);
 
+        // A staff account answers only to the directory entry it was
+        // promoted from, not to whichever entry holds its address today.
+        // The lookup is by address, so without this, anyone who later
+        // gets that address onto their own entry gets the staff account,
+        // administrator included. A client is matched by address, as
+        // it always was.
+        if ($user !== null && ! $user->isClient() && ! $this->sameEntry($user->ldap_dn, $identity->dn)) {
+            return null;
+        }
+
         return $identity;
+    }
+
+    /**
+     * Whether two DNs name the same entry. Directories compare DNs without
+     * regard to case or to spaces around the separators, so this does too.
+     */
+    private function sameEntry(?string $stored, string $found): bool
+    {
+        if ($stored === null || $stored === '') {
+            return false;
+        }
+
+        $normalise = fn (string $dn): string => strtolower((string) preg_replace('/\s*([,=+])\s*/', '$1', trim($dn)));
+
+        return $normalise($stored) === $normalise($found);
     }
 
     /**

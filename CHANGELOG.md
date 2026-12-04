@@ -10,6 +10,26 @@ Anything under **⚠️ Important — do these yourself** is something you have 
 we did. It sits at the top of a release for that reason. Older entries call the same section
 **Upgrade notes**.
 
+## Unreleased
+
+### ⚠️ Important — do these yourself
+
+- **If you run the optional ClamAV scanner container, add one line to its `clamd.conf`.** The
+  `clamav/clamav` image stops its container 30 minutes after it starts unless clamd also opens a
+  local socket. ProjectSend still talks to it over TCP, so scanning worked until then, and after
+  that the dashboard said "The virus scanner is not answering". Add this line next to
+  `TCPSocket 3310`, then restart the `clamav` service:
+
+  ```
+  LocalSocket /run/clamav/clamd.sock
+  ```
+
+  With the development `compose.yaml`, pulling this release is enough. If you copied
+  `docker/production/compose.example.yaml`, the line goes in the `clamd-conf` block of your own copy.
+
+  **Who this affected:** anyone who turned on the scanner container from our compose files. Thanks
+  to @indigo423 for finding and fixing it.
+
 ## 2.10.0 — 23 November 2026
 
 A default expiry for new files and a second logo for dark mode, plus fixes for large uploads and

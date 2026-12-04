@@ -10,8 +10,10 @@ use App\Modules\Api\Auth\ApiTokens;
 use App\Modules\Files\Access\StaffLibraryScope;
 use App\Modules\Files\DeletedAccountContent;
 use App\Modules\Identity\AccountConversion;
+use App\Modules\Identity\BulkAccountConversion;
 use App\Modules\Identity\Models\Role;
 use App\Modules\Identity\StaffAccounts;
+use App\Modules\Identity\StaffSignInPolicy;
 use App\Modules\Identity\UserType;
 use App\Support\Pagination;
 use Illuminate\Database\Eloquent\Builder;
@@ -42,12 +44,21 @@ use Inertia\Response;
  */
 class AccountConversionController extends Controller
 {
+    /**
+     * The most accounts one request converts. The screen lists 25 to a
+     * page and selects within it; this is the ceiling for anything else
+     * that posts here, so one request cannot hold a worker for the whole
+     * client list.
+     */
+    private const BULK_LIMIT = 100;
+
     public function __construct(
         private readonly AccountConversion $conversion,
         private readonly StaffAccounts $accounts,
         private readonly DeletedAccountContent $accountContent,
         private readonly ApiTokens $apiTokens,
         private readonly StaffLibraryScope $library,
+        private readonly StaffSignInPolicy $staffSignIn,
     ) {}
 
     public function index(Request $request): Response
@@ -107,6 +118,10 @@ class AccountConversionController extends Controller
             // Drives the password field from optional to required, so the
             // form says why before it refuses rather than after.
             'requires_new_password' => $this->conversion->requiresNewPassword($user),
+            // Whether the form may offer "keep signing in the way they do
+            // today" instead of a password, which is what an installation
+            // whose passwords live in a directory or a provider wants.
+            'keeps_sign_in_source' => $this->conversion->keepsSignInSource($user),
             // Which of the two reasons it is required, so the form can say
             // the true one.
             'auth_source' => $user->auth_source->value,
@@ -139,6 +154,11 @@ class AccountConversionController extends Controller
             'clients' => User::query()->whereIn('id', $this->accounts->assignableClientIds($actor))->orderBy('name')->get()
                 ->map(fn (User $client): array => ['id' => $client->id, 'name' => $client->name])
                 ->values()->all(),
+            // What the last batch did, once: who was converted and, more
+            // to the point, who was not and why.
+            'report' => $request->session()->get('conversion_report'),
+            // Whether a batch may move accounts to local passwords.
+            'password_links_available' => $this->staffSignIn->configuredProvider() === null,
         ]);
     }
 
@@ -172,9 +192,11 @@ class AccountConversionController extends Controller
                 Rule::in($this->accounts->assignableClientIds($actor)),
                 Rule::notIn([$user->id]),
             ],
-            // Required only for an account whose credential lives in the
-            // directory; see AccountConversion::requiresNewPassword(). The
-            // service refuses it too, so a future caller cannot skip it.
+            // Required only when nothing else will sign the account in
+            // once it is staff; see AccountConversion::requiresNewPassword().
+            // The service refuses it too, so a future caller cannot skip
+            // it. Left blank where it is optional, the account keeps the
+            // sign-in it has.
             'password' => $this->conversion->requiresNewPassword($user)
                 ? ['required', 'string', Password::defaults()]
                 : ['nullable', Password::defaults()],
@@ -188,6 +210,106 @@ class AccountConversionController extends Controller
         );
 
         return back()->with('success', __('Account converted to staff.'));
+    }
+
+    /**
+     * Convert every selected account, each by the rules of store().
+     *
+     * Roles are allocated per account: `role_id` is the role for the
+     * batch, and `roles` names a different one for any account that should
+     * not get it, keyed by account id. Both are held to what this actor
+     * may grant.
+     *
+     * The accounts are looked up through the same listings index() shows,
+     * so an id this actor could not have seen on the screen is counted as
+     * missing rather than named in the report.
+     */
+    public function bulk(Request $request, BulkAccountConversion $bulk): RedirectResponse
+    {
+        $actor = $this->actor($request);
+
+        $validated = $request->validate([
+            'direction' => ['required', Rule::in(['to_client', 'to_staff'])],
+            'ids' => ['required', 'array', 'min:1', 'max:'.self::BULK_LIMIT],
+            'ids.*' => ['integer', 'distinct'],
+        ]);
+
+        /** @var list<int> $ids */
+        $ids = array_map(intval(...), array_values($validated['ids']));
+
+        if ($validated['direction'] === 'to_client') {
+            // Asked once for the batch, so lacking it is a 403 like the
+            // single conversion's rather than a report of forty refusals.
+            abort_unless($actor->can('create_clients'), 403);
+
+            $targets = User::query()->where('type', UserType::Staff)->whereKey($ids)->orderBy('name')->get();
+
+            $report = $bulk->toClient($actor, $targets, count($ids) - $targets->count());
+        } else {
+            abort_unless($actor->can('create_users'), 403);
+
+            $assignable = $this->accounts->assignableRoleIds($actor);
+
+            $staff = $request->validate([
+                'role_id' => ['required', 'integer', Rule::in($assignable)],
+                'roles' => ['array'],
+                'roles.*' => ['integer', Rule::in($assignable)],
+                // `keep` leaves each account signing in where it does;
+                // `link` moves the batch to local passwords and emails
+                // each person a link to choose theirs. Not offered where
+                // staff must use a provider: no password is accepted there.
+                'sign_in' => ['sometimes', Rule::in($this->staffSignIn->configuredProvider() === null ? ['keep', 'link'] : ['keep'])],
+                'assigned_clients' => ['array'],
+                'assigned_clients.*' => [
+                    'integer',
+                    Rule::in($this->accounts->assignableClientIds($actor)),
+                    // An account in the batch is about to stop being a
+                    // client, so it cannot also be on a roster.
+                    Rule::notIn($ids),
+                ],
+            ]);
+
+            $roles = [];
+
+            foreach ($staff['roles'] ?? [] as $accountId => $roleId) {
+                // Only for accounts in this batch; anything else in the
+                // map is noise, not an instruction.
+                if (in_array((int) $accountId, $ids, true)) {
+                    $roles[(int) $accountId] = (int) $roleId;
+                }
+            }
+
+            $targets = $this->library->clients($actor)->whereKey($ids)->orderBy('name')->get();
+
+            $report = $bulk->toStaff(
+                $actor,
+                $targets,
+                (int) $staff['role_id'],
+                $roles,
+                array_map(intval(...), array_values($staff['assigned_clients'] ?? [])),
+                count($ids) - $targets->count(),
+                emailPasswordLinks: ($staff['sign_in'] ?? 'keep') === 'link',
+            );
+        }
+
+        $converted = count($report['converted']);
+        $left = count($report['skipped']) + $report['missing'];
+
+        $response = back()->with('conversion_report', $report);
+
+        if ($converted > 0) {
+            $response->with('success', $converted === 1
+                ? __('1 account converted.')
+                : __(':count accounts converted.', ['count' => $converted]));
+        }
+
+        if ($left > 0) {
+            $response->with('error', $left === 1
+                ? __('1 account was not converted.')
+                : __(':count accounts were not converted.', ['count' => $left]));
+        }
+
+        return $response;
     }
 
     /**

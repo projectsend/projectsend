@@ -28,6 +28,7 @@ class ResetPasswordNotification extends Notification implements ShouldQueue
     public function __construct(
         public readonly string $token,
         public readonly bool $firstPassword = false,
+        public readonly bool $promoted = false,
     ) {}
 
     /**
@@ -52,6 +53,20 @@ class ResetPasswordNotification extends Notification implements ShouldQueue
         // an email that speaks of a reset nobody asked for is one people
         // ignore. Not taken from the customisable reset template for the
         // same reason, since that text is written about resetting.
+        // The same link again, for an account that was converted to staff
+        // and moved to a password stored here. The person did not ask for
+        // it, so the email has to say what happened and that the sign-in
+        // they know has stopped working for this account.
+        if ($this->promoted) {
+            return (new MailMessage)
+                ->subject(__('Set your password'))
+                ->line(__('Your account is now a staff account, and it signs in with a password you choose here. Use the button below to set it.'))
+                ->line(__('The way you signed in before no longer works for this account.'))
+                ->action(__('Set a password'), $url)
+                ->line(__('This link will expire in :count minutes.', ['count' => $expireMinutes]))
+                ->line(__('If it has expired, use "Forgot your password?" on the sign-in page to get a new one.'));
+        }
+
         if ($this->firstPassword) {
             return (new MailMessage)
                 ->subject(__('Set your password'))

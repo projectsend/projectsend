@@ -11,10 +11,13 @@ namespace App\Modules\Identity;
  * a stated goal for this product, not a hypothetical, and a boolean would
  * have to be replaced rather than extended.
  *
- * This is provenance and display, not authorisation. The login path
- * decides whether to consult a directory from the account's *type* — LDAP
- * is client-only — so a wrong value here cannot let a staff account
- * authenticate against a directory.
+ * For a client this is provenance and display. For a staff account the
+ * `ldap` value is more than that: together with the installation's
+ * `staff_sign_in` setting it is what lets the directory answer for the
+ * account (LdapAuthenticator::servesAccount()). It is not mass-assignable,
+ * and only three things write it: provisioning, which makes clients only;
+ * a promotion that keeps the directory sign-in; and the paths that set a
+ * local password, which move it back to `local`.
  */
 enum AuthSource: string
 {

@@ -162,6 +162,11 @@ configs:
       Foreground yes
       TCPSocket 3310
 
+      # Not used by ProjectSend. The image's entrypoint waits for this
+      # socket, and without it the container exits after 30 minutes with
+      # "Failed to start clamd".
+      LocalSocket /run/clamav/clamd.sock
+
       # The largest stream clamd accepts. Keep it at or above "Largest file
       # to scan" on the settings screen, or larger files are not scanned.
       StreamMaxLength 512M

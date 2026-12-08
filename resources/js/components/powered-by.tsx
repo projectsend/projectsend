@@ -22,6 +22,10 @@ import { useTranslation } from '@/hooks/use-translation';
  * visibly different footers on purpose (see
  * docs/theming-files-checklist.md), and this is one of the few pieces
  * every one of them shares.
+ *
+ * `links.powered_by` is the website with a fixed origin tag, identical
+ * on every installation (see OfficialLinks). `noreferrer` stays: the tag
+ * says a visit came from this line, never from which installation.
  */
 export function PoweredBy({ className }: { className?: string }) {
     const { t } = useTranslation();
@@ -32,7 +36,7 @@ export function PoweredBy({ className }: { className?: string }) {
     }
 
     return (
-        <a href={links.website} target="_blank" rel="noreferrer" className={className}>
+        <a href={links.powered_by} target="_blank" rel="noreferrer" className={className}>
             {t('Powered by ProjectSend')}
         </a>
     );

@@ -20,6 +20,10 @@ per-seat pricing. It runs on your server, and the files stay there.
 
 This is the official image for the Community edition — free software under the GPL v2 or later.
 
+Prefer not to run a server at all?
+[ProjectSend Cloud](https://www.projectsend.cloud/?utm_source=docker-hub&utm_medium=referral&utm_campaign=overview)
+is the official hosted version of ProjectSend, run by the same team.
+
 ![The dashboard: counters for files, clients and groups, the clients using the most storage against their quotas, a month of uploads and downloads as a line chart, and recent activity](https://raw.githubusercontent.com/projectsend/projectsend/main/.github/screenshots/dashboard.png)
 
 *The dashboard — what is in the installation, and what has been happening in it. More screenshots

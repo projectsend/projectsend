@@ -114,6 +114,8 @@ export interface SharedData {
     links: {
         /** projectsend.org, or projectsend.cloud on a managed installation. */
         website: string;
+        /** `website` with the fixed "Powered by" origin tag. Read it through `<PoweredBy>`. */
+        powered_by: string;
         source: string;
         discord: string;
         /** Absent on a managed installation — those customers already pay. */

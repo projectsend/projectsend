@@ -48,6 +48,14 @@ we did. It sits at the top of a release for that reason. Older entries call the 
   reason. A batch never sets a password for anyone: accounts keep the sign-in they have, or you can
   have each person emailed a link to choose their own password.
 
+**Changed**
+
+- **The "Powered by ProjectSend" link now carries a fixed origin tag.** It goes where it always
+  did, with `utm_source=projectsend-powered-by&utm_medium=referral` added, plus
+  `utm_campaign=public-page` on your pages or `utm_campaign=email` in emails. The tag is the same on
+  every installation: nothing about yours, your users or the page is in it, and the link on your
+  pages still sends no referrer.
+
 ## 2.10.0 — 23 November 2026
 
 A default expiry for new files and a second logo for dark mode, plus fixes for large uploads and

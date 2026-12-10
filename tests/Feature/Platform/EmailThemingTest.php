@@ -34,6 +34,21 @@ function renderThemedNotificationHtml(): string
     return (string) ($method->invoke($channel, $mail))([]);
 }
 
+function renderThemedNotificationText(): string
+{
+    $client = new User(['name' => 'Client', 'email' => 'client@example.com']);
+    $client->exists = true;
+    $client->id = 1;
+
+    $mail = (new ClientWelcomeNotification)->toMail($client);
+
+    $channel = app(MailChannel::class);
+    $method = (new ReflectionClass($channel))->getMethod('buildMarkdownText');
+    $method->setAccessible(true);
+
+    return (string) ($method->invoke($channel, $mail))([]);
+}
+
 test('the mail channel is bound to ThemedMailChannel', function () {
     expect(app(MailChannel::class))->toBeInstanceOf(ThemedMailChannel::class);
 });
@@ -119,8 +134,18 @@ test('every email theme carries the attribution line in its footer', function (s
     // and `.footer a` vocabulary all four themes already define, so a theme
     // that forgot to define them would render this unstyled.
     expect($html)->toContain('Powered by ProjectSend')
-        ->and($html)->toContain(config('projectsend.links.website'));
+        ->and($html)->toContain(config('projectsend.links.website'))
+        ->and($html)->toContain('utm_source=projectsend-powered-by&amp;utm_medium=referral&amp;utm_campaign=email');
 })->with(['default', 'minimal', 'drive', 'branded']);
+
+// The plain-text body prints the address for the reader to copy, so it has
+// to be the address itself: renderText() decodes what Blade escaped.
+test('the plain-text body carries the same tagged link, unescaped', function () {
+    $text = renderThemedNotificationText();
+
+    expect($text)->toContain('Powered by ProjectSend: '.config('projectsend.links.website').'?utm_source=projectsend-powered-by&utm_medium=referral&utm_campaign=email')
+        ->and($text)->not->toContain('&amp;');
+});
 
 test('a listener that hides attribution strips the line from outgoing mail', function () {
     app(Settings::class)->set(Setting::EmailTheme, 'default');

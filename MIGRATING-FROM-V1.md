@@ -17,6 +17,11 @@ adjust and try again. Nothing about this is a one-way door until you decide it i
 The whole thing takes about twenty minutes on a small install. Large ones take longer to plan than
 to run — see [Large installs](#large-installs).
 
+Prefer not to run the new install yourself?
+[ProjectSend Cloud](https://www.projectsend.cloud/migrate?utm_source=github&utm_medium=referral&utm_campaign=migrating-md)
+is the official hosted version of ProjectSend, run by the same team. That page covers moving an
+existing install to it.
+
 ---
 
 ## Read this part first

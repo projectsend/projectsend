@@ -12,6 +12,10 @@ if Docker is not an option on your hosting.
 The whole thing takes about ten minutes. You will need shell access to the server and the ability
 to create a database — this is not an install you can do over FTP alone.
 
+Prefer not to run a server at all?
+[ProjectSend Cloud](https://www.projectsend.cloud/?utm_source=github&utm_medium=referral&utm_campaign=install-md)
+is the official hosted version of ProjectSend, run by the same team.
+
 ---
 
 ## What you need

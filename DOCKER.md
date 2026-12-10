@@ -17,6 +17,10 @@ Read this before you put real files in ProjectSend, not after.
 > setup and its data layout are [CONTRIBUTING.md](CONTRIBUTING.md), not this page.
 >
 > Installing without Docker, on a plain PHP server, is [INSTALL.md](INSTALL.md).
+>
+> Prefer not to run a server at all?
+> [ProjectSend Cloud](https://www.projectsend.cloud/?utm_source=github&utm_medium=referral&utm_campaign=docker-md)
+> is the official hosted version of ProjectSend, run by the same team.
 
 ---
 

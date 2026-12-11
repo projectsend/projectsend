@@ -80,8 +80,8 @@ class ClientsController extends Controller
 
         $clients = $this->scope->clients($viewer)
             ->when($filters['search'], fn (Builder $query, string $search) => $query->where(fn (Builder $q) => $q
-                ->where('name', 'like', "%{$search}%")
-                ->orWhere('email', 'like', "%{$search}%")))
+                ->whereLike('name', "%{$search}%")
+                ->orWhereLike('email', "%{$search}%")))
             ->when($filters['status'], fn (Builder $query, string $status) => $query->where('active', $status === 'active'))
             ->orderBy('name')
             ->paginate(25)

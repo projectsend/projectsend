@@ -6,6 +6,7 @@ namespace App\Modules\Clients\Models;
 
 use App\Modules\Clients\ClientCustomFieldType;
 use App\Modules\Clients\ClientFieldEditability;
+use App\Support\Concerns\ValidatesIntegerRouteKeys;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
@@ -27,6 +28,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 class ClientCustomField extends Model
 {
+    use ValidatesIntegerRouteKeys;
+
     protected $guarded = [];
 
     protected function casts(): array

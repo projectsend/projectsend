@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Identity\Models;
 
 use App\Models\User;
+use App\Support\Concerns\ValidatesIntegerRouteKeys;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use RuntimeException;
@@ -21,6 +22,8 @@ use RuntimeException;
  */
 class Role extends Model
 {
+    use ValidatesIntegerRouteKeys;
+
     protected $guarded = [];
 
     protected static function booted(): void

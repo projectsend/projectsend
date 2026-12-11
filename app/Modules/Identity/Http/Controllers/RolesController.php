@@ -56,7 +56,7 @@ class RolesController extends Controller
             ->when($filters['type'] === 'system', fn (Builder $q) => $q->where('is_system', true)->where('name', '!=', $clientRole))
             ->when($filters['type'] === 'client', fn (Builder $q) => $q->where('name', $clientRole))
             ->when($filters['type'] === 'custom', fn (Builder $q) => $q->where('is_system', false))
-            ->orderByRaw('CASE WHEN name = ? THEN 1 WHEN is_system = 1 THEN 0 ELSE 2 END', [$clientRole])
+            ->orderByRaw('CASE WHEN name = ? THEN 1 WHEN is_system THEN 0 ELSE 2 END', [$clientRole])
             ->orderByDesc('is_administrator')
             ->orderBy('name')
             ->get()

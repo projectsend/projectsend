@@ -50,8 +50,8 @@ class GroupsController extends Controller
         $groups = $this->scope->groups($viewer)
             ->withCount('members')
             ->when($filters['search'], fn (Builder $query, string $search) => $query->where(fn (Builder $q) => $q
-                ->where('name', 'like', "%{$search}%")
-                ->orWhere('description', 'like', "%{$search}%")))
+                ->whereLike('name', "%{$search}%")
+                ->orWhereLike('description', "%{$search}%")))
             ->when($filters['visibility'], fn (Builder $query, string $visibility) => $query->where('public', $visibility === 'public'))
             ->orderBy('name')
             ->paginate(25)

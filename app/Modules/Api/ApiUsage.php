@@ -104,6 +104,7 @@ class ApiUsage
     {
         $tokens = $this->tokens($viewer, $installWide)
             ->with('tokenable')
+            ->orderByRaw('CASE WHEN last_used_at IS NULL THEN 1 ELSE 0 END')
             ->orderByDesc('last_used_at')
             ->orderByDesc('created_at')
             ->limit(50)

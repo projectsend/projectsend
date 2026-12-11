@@ -58,6 +58,12 @@ test('the bind password is encrypted at rest', function () {
         ->and(LdapSettings::current()->bind_password)->toBe('super-secret-bind-password');
 });
 
+test('LDAP settings can use a port above 32767', function () {
+    $this->actingAs($this->admin)->patch('/system/settings/ldap', ldapPayload(['port' => 65535]))->assertRedirect();
+
+    expect(LdapSettings::current()->port)->toBe(65535);
+});
+
 test('the bind password is never sent to the browser', function () {
     $this->actingAs($this->admin)->patch('/system/settings/ldap', ldapPayload());
 

@@ -276,8 +276,8 @@ class FileVersions
     {
         return $this->candidateQuery($file, $actor)
             ->when($search !== '', fn (Builder $q) => $q->where(
-                fn (Builder $w) => $w->where('name', 'like', '%'.$search.'%')
-                    ->orWhere('original_name', 'like', '%'.$search.'%')
+                fn (Builder $w) => $w->whereLike('name', '%'.$search.'%')
+                    ->orWhereLike('original_name', '%'.$search.'%')
             ))
             ->orderByDesc('created_at')
             ->limit($limit)

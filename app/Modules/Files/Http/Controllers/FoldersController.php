@@ -320,11 +320,11 @@ class FoldersController extends Controller
         if ($flat) {
             $current = null;
             $folders = $searching
-                ? $folderQuery->where('name', 'like', "%{$search}%")
+                ? $folderQuery->whereLike('name', "%{$search}%")
                 : $folderQuery->whereRaw('1 = 0');
             $files = $fileQuery
                 ->when($searching, fn (Builder $q) => $q->where(fn (Builder $w) => $w
-                    ->where('name', 'like', "%{$search}%")->orWhere('original_name', 'like', "%{$search}%")))
+                    ->whereLike('name', "%{$search}%")->orWhereLike('original_name', "%{$search}%")))
                 ->when($categoryId !== null, fn (Builder $q) => $q
                     ->whereHas('categories', fn (Builder $c) => $c->where('categories.id', $categoryId)))
                 ->when($expired, fn (Builder $q) => $q->expired())

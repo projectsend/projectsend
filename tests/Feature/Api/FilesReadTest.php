@@ -39,6 +39,10 @@ test('the listing returns files with an explicit field set', function () {
         ->and($body)->not->toHaveKey('disk');
 });
 
+test('the API returns not found for an invalid file ID', function () {
+    $this->withToken($this->token)->getJson('/api/v1/files/not-a-file-id')->assertNotFound();
+});
+
 test('no response ever carries credential columns', function () {
     File::factory()->create(['uploaded_by' => $this->admin->id]);
 

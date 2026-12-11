@@ -86,8 +86,8 @@ class AccountConversionController extends Controller
             : $this->library->clients($actor))
             ->with('role')
             ->when($search, fn (Builder $query, string $term) => $query->where(fn (Builder $inner) => $inner
-                ->where('name', 'like', "%{$term}%")
-                ->orWhere('email', 'like', "%{$term}%")))
+                ->whereLike('name', "%{$term}%")
+                ->orWhereLike('email', "%{$term}%")))
             ->orderBy('name')
             ->paginate(25)
             ->withQueryString();

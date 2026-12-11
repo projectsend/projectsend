@@ -71,7 +71,7 @@ class ListFolders extends ToolBase
         $term = trim((string) ($validated['query'] ?? ''));
 
         if ($term !== '') {
-            $query->where('name', 'like', '%'.$term.'%');
+            $query->whereLike('name', '%'.$term.'%');
         } elseif (isset($validated['parent_id'])) {
             $parent = Folders::find($account, (int) $validated['parent_id']);
 

@@ -8,6 +8,7 @@ use App\Modules\Identity\AuthSource;
 use App\Modules\Identity\Models\Role;
 use App\Modules\Identity\Notifications\ResetPasswordNotification;
 use App\Modules\Identity\UserType;
+use App\Support\Concerns\ValidatesIntegerRouteKeys;
 use Database\Factories\UserFactory;
 use Illuminate\Contracts\Translation\HasLocalePreference;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -40,6 +41,7 @@ class User extends Authenticatable implements HasLocalePreference
 {
     /** @use HasFactory<UserFactory> */
     use HasApiTokens, HasFactory, Notifiable, SoftDeletes;
+    use ValidatesIntegerRouteKeys;
 
     /**
      * The attributes that are mass assignable.

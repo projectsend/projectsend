@@ -256,7 +256,9 @@ test('an oversized selection is rejected', function () {
             'updated_at' => $now,
         ];
     }
-    File::query()->insert($rows);
+    foreach (array_chunk($rows, 1000) as $chunk) {
+        File::query()->insert($chunk);
+    }
 
     $this->actingAs($this->admin)->postJson('/zip-downloads', ['folder_ids' => [$folder->id]])->assertStatus(422);
 });

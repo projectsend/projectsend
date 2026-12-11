@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Modules\Files\Models;
 
+use App\Support\Concerns\ValidatesIntegerRouteKeys;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
@@ -19,6 +20,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
  */
 class Category extends Model
 {
+    use ValidatesIntegerRouteKeys;
+
     protected $guarded = [];
 
     /**

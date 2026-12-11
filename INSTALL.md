@@ -23,8 +23,8 @@ is the official hosted version of ProjectSend, run by the same team.
 | | |
 |---|---|
 | **PHP** | 8.4 or newer, both the command-line PHP and PHP-FPM |
-| **PHP extensions** | `bcmath` `ctype` `curl` `dom` `fileinfo` `filter` `gd` `iconv` `intl` `json` `ldap` `mbstring` `openssl` `pcntl` `pdo_mysql` `session` `simplexml` `tokenizer` `zip` |
-| **Database** | MySQL 8.0 or newer (we test on 8.4 LTS) |
+| **PHP extensions** | `bcmath` `ctype` `curl` `dom` `fileinfo` `filter` `gd` `iconv` `intl` `json` `ldap` `mbstring` `openssl` `pcntl` `session` `simplexml` `tokenizer` `zip`, plus `pdo_mysql` for MySQL or `pdo_pgsql` for PostgreSQL |
+| **Database** | MySQL 8.0 or newer (we test on 8.4 LTS), or PostgreSQL 17 (experimental) |
 | **Web server** | Any, with PHP-FPM. **nginx is strongly recommended** — see the note below |
 | **Disk space** | The app itself is small; plan for whatever your users will upload |
 
@@ -173,6 +173,15 @@ GRANT ALL PRIVILEGES ON projectsend.* TO 'projectsend'@'localhost';
 FLUSH PRIVILEGES;
 ```
 
+For PostgreSQL, run the following in `psql` as a database administrator. The password prompt keeps
+the application password out of the command history.
+
+```sql
+CREATE ROLE projectsend LOGIN;
+\password projectsend
+CREATE DATABASE projectsend OWNER projectsend;
+```
+
 Leave the database empty. ProjectSend creates its own tables in step 5.
 
 ## Step 3 — Tell ProjectSend about your server
@@ -217,10 +226,11 @@ The four that actually matter:
   emails are built from this, so getting it wrong means broken links in every notification.
 - **`APP_DEBUG=false`** — leave it off. With debug on, an error page will show visitors parts of
   your configuration.
-- **`DB_*`** — what you created in step 2.
+- **`DB_*`** — what you created in step 2. For PostgreSQL, set `DB_CONNECTION=pgsql` and
+  `DB_PORT=5432` (or your configured port).
 - **`APP_KEY`** — leave it empty for now; step 5 fills it in.
 
-The three `database` lines mean sessions, cache and background jobs all live in MySQL, so there is
+The three `database` lines mean sessions, cache and background jobs all live in your database, so there is
 nothing else to install. If you have Redis, see [Redis](#redis) — but do the install first.
 
 If your site is served over HTTPS, also add:

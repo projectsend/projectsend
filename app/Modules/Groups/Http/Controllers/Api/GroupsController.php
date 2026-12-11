@@ -52,8 +52,8 @@ class GroupsController extends Controller
         if (($filters['search'] ?? null) !== null) {
             $search = $filters['search'];
             $query->where(fn (Builder $inner) => $inner
-                ->where('name', 'like', "%{$search}%")
-                ->orWhere('description', 'like', "%{$search}%"));
+                ->whereLike('name', "%{$search}%")
+                ->orWhereLike('description', "%{$search}%"));
         }
 
         if (($filters['visibility'] ?? null) !== null) {

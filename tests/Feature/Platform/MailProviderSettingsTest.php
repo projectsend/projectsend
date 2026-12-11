@@ -176,6 +176,14 @@ test('staff can save mail provider settings', function () {
         ->and($settings->password)->toBe('sg-secret');
 });
 
+test('mail settings can use a port above 32767', function () {
+    $this->actingAs($this->admin)->patch('/system/settings/email', validEmailSettingsPayload([
+        'port' => 65535,
+    ]))->assertRedirect();
+
+    expect(MailProviderSettings::current()->port)->toBe(65535);
+});
+
 test('saving with a blank password keeps the previously stored password', function () {
     $this->actingAs($this->admin)->patch('/system/settings/email', validEmailSettingsPayload([
         'username' => 'mailer',

@@ -217,15 +217,15 @@ class CommentsController extends Controller
             // asked — searching only one of them finds half the comments
             // and gives no sign that it did.
             ->when($filters['search'], fn (Builder $query, string $search) => $query->where(fn (Builder $any) => $any
-                ->where('body', 'like', "%{$search}%")
-                ->orWhere('guest_name', 'like', "%{$search}%")
+                ->whereLike('body', "%{$search}%")
+                ->orWhereLike('guest_name', "%{$search}%")
                 ->orWhereHas('author', fn (Builder $author) => $author
-                    ->where('name', 'like', "%{$search}%")
+                    ->whereLike('name', "%{$search}%")
                     ->when($nameable !== null, fn (Builder $named) => $named->where(fn (Builder $who) => $who
                         ->where('type', '!=', UserType::Client->value)
                         ->orWhereIn('id', [$viewer->id, ...($nameable ?? [])]))))))
             ->when($filters['file'], fn (Builder $query, string $file) => $query
-                ->whereHas('file', fn (Builder $on) => $on->where('name', 'like', "%{$file}%")))
+                ->whereHas('file', fn (Builder $on) => $on->whereLike('name', "%{$file}%")))
             // The viewer's calendar day, not the server's — see LocalDay.
             ->when(
                 $filters['from'] !== null ? LocalDay::start($filters['from'], $timezone) : null,

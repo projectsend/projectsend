@@ -14,6 +14,7 @@ use App\Modules\Platform\Settings\Setting;
 use App\Modules\Platform\Settings\Settings;
 use Illuminate\Http\Request as HttpRequest;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -131,6 +132,10 @@ final class Uploads
     /** A session of this account, or null: someone else's is nobody's. */
     public static function session(string $id, Account $account): ?UploadSession
     {
+        if (! Str::isUuid($id)) {
+            return null;
+        }
+
         $session = UploadSession::query()->whereKey($id)->first();
 
         if ($session === null || (int) $session->getAttribute('user_id') !== $account->id()) {

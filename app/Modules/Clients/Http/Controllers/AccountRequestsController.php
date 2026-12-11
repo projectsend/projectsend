@@ -55,8 +55,8 @@ class AccountRequestsController extends Controller
         $requests = $this->scope->clients($viewer)
             ->where('account_requested', true)
             ->when($filters['search'], fn (Builder $query, string $search) => $query->where(fn (Builder $q) => $q
-                ->where('name', 'like', "%{$search}%")
-                ->orWhere('email', 'like', "%{$search}%")))
+                ->whereLike('name', "%{$search}%")
+                ->orWhereLike('email', "%{$search}%")))
             ->orderBy('created_at')
             ->paginate(25)
             ->withQueryString()

@@ -47,6 +47,18 @@ we did. It sits at the top of a release for that reason. Older entries call the 
   different one. An account that cannot be converted is skipped and listed afterwards with the
   reason. A batch never sets a password for anyone: accounts keep the sign-in they have, or you can
   have each person emailed a link to choose their own password.
+- **More than one storage bucket, chosen per client.** Settings → Storage now lists every place
+  uploaded files can live: the server's own disk plus any number of S3-compatible or Google Cloud
+  Storage buckets. One of them is the default for new uploads. On a client's account page you can
+  give that client their own locations, in order of preference; a client with more than one picks
+  where each upload goes. Clients only ever see the name and note you write, never a bucket or an
+  endpoint. A location that still holds files cannot be removed, only stopped from taking new
+  uploads, and its files keep downloading. Staff can filter the Files list by location. Thanks to
+  @veenone for building it.
+
+  **Upgrading:** nothing to do. Your existing bucket, if you had one, becomes a location under its
+  old settings, and it stays the default if "Use external storage for new uploads" was on. Files
+  never move: changing a client's locations only affects their new uploads.
 
 **Changed**
 

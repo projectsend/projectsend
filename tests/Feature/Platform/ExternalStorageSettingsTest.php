@@ -641,6 +641,26 @@ test('cloud edition never honors a stored external storage backend, even one wri
         ->and(resolvedDiskFor($client))->toBe('files');
 });
 
+// Cloud's managed storage answers the same event, and as a package its
+// listener runs before this one. Whatever it chose has to survive.
+test('in the cloud edition the disk another listener chose is left alone', function () {
+    config()->set('projectsend.edition', Edition::Cloud);
+
+    $client = User::factory()->client()->create();
+    $location = bucketLocation();
+    makeDefault($location);
+    assignLocations($client, [$location]);
+
+    foreach ([$this->admin, $client] as $uploader) {
+        $event = new ResolvingUploadDisk($uploader);
+        $event->disk = 'files_external';
+
+        app(ExternalStorageConfigApplier::class)->resolveDisk($event);
+
+        expect($event->disk)->toBe('files_external');
+    }
+});
+
 test('a value cached while running as Community cannot leak into Cloud without an explicit flush', function () {
     // Warm the cache while Community is active and the backend is fully
     // configured — this is the exact scenario found manually: nothing

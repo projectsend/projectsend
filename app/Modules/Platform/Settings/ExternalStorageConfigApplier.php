@@ -195,6 +195,14 @@ class ExternalStorageConfigApplier
 
     public function resolveDisk(ResolvingUploadDisk $event): void
     {
+        // Hands off where this edition has no storage settings. On Cloud the
+        // managed storage module answers this event, and package listeners
+        // run before the host's: writing the local default here would
+        // overrule it and put every upload on the container's own disk.
+        if (! $this->permitted()) {
+            return;
+        }
+
         $event->disk = app(UploadLocations::class)->diskFor($event->uploader, $event->requestedLocationId);
     }
 

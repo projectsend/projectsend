@@ -240,6 +240,11 @@ export default function PortalEditFile({
                             <p className="text-muted-foreground text-xs">
                                 {t('Leave empty for a file that can be downloaded any number of times.')}
                             </p>
+                            {data.download_limit !== '' && (
+                                <p className="text-muted-foreground text-xs">
+                                    {t('A file with a limit can be downloaded, but not previewed, by anyone except whoever uploaded it.')}
+                                </p>
+                            )}
                         </div>
                     )}
 

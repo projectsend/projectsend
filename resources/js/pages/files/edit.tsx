@@ -637,6 +637,11 @@ export default function FilesEdit({
                                                   count: file.downloads_used,
                                               })}
                                     </p>
+                                    {data.download_limit !== '' && (
+                                        <p className="text-muted-foreground text-xs">
+                                            {t('A file with a limit can be downloaded, but not previewed, by anyone except whoever uploaded it.')}
+                                        </p>
+                                    )}
                                 </div>
                             )}
 

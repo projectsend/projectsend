@@ -378,7 +378,7 @@ server {
         fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
         include fastcgi_params;
         fastcgi_buffer_size 32k;
-        fastcgi_buffers 8 32k;
+        fastcgi_buffers 32 32k;
     }
 
     # Finishing a large upload can take longer than nginx's default 60
@@ -389,7 +389,7 @@ server {
         fastcgi_param SCRIPT_FILENAME $realpath_root/index.php;
         fastcgi_param SCRIPT_NAME /index.php;
         fastcgi_buffer_size 32k;
-        fastcgi_buffers 8 32k;
+        fastcgi_buffers 32 32k;
         fastcgi_read_timeout 900s;
     }
 

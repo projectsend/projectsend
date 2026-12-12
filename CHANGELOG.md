@@ -68,6 +68,13 @@ we did. It sits at the top of a release for that reason. Older entries call the 
   every installation: nothing about yours, your users or the page is in it, and the link on your
   pages still sends no referrer.
 
+**Fixed**
+
+- A page in any language but English could arrive cut off, or stay blank, on a server where nginx
+  cannot write to its temp folder. Such a page was too big for nginx's memory buffers. The Docker
+  image now has room for the whole page. If you installed from the zip, change both
+  `fastcgi_buffers 8 32k;` lines in your nginx site to `fastcgi_buffers 32 32k;` and reload nginx.
+
 ## 2.10.0 — 23 November 2026
 
 A default expiry for new files and a second logo for dark mode, plus fixes for large uploads and

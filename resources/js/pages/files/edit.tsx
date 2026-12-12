@@ -1,3 +1,4 @@
+import { ShareTargetPicker } from '@/components/files/share-target-picker';
 import { type BreadcrumbItem } from '@/types';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { Check, Copy, Download, Eye, File as FileIcon, Loader2, ShieldAlert, X } from 'lucide-react';
@@ -737,24 +738,8 @@ export default function FilesEdit({
                             {sharing_root && <InheritedSharingNotice root={sharing_root} canUpdateRoot={can_update_root} />}
 
                             {!file.is_revision && (
-                                <div className="flex gap-2">
-                                    <Select value={target} onValueChange={setTarget}>
-                                        <SelectTrigger className="w-72">
-                                            <SelectValue placeholder={t('Select a client or group')} />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            {available_clients.map((client) => (
-                                                <SelectItem key={`client-${client.id}`} value={`client:${client.id}`}>
-                                                    {client.name}
-                                                </SelectItem>
-                                            ))}
-                                            {available_groups.map((group) => (
-                                                <SelectItem key={`group-${group.id}`} value={`group:${group.id}`}>
-                                                    {t('Group')}: {group.name}
-                                                </SelectItem>
-                                            ))}
-                                        </SelectContent>
-                                    </Select>
+                                <div className="flex items-start gap-2">
+                                    <ShareTargetPicker clients={available_clients} groups={available_groups} value={target} onChange={setTarget} />
                                     <Button type="button" onClick={assign} disabled={target === ''}>
                                         {t('Assign')}
                                     </Button>

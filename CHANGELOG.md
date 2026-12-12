@@ -59,6 +59,8 @@ we did. It sits at the top of a release for that reason. Older entries call the 
   **Upgrading:** nothing to do. Your existing bucket, if you had one, becomes a location under its
   old settings, and it stays the default if "Use external storage for new uploads" was on. Files
   never move: changing a client's locations only affects their new uploads.
+- **Type to find who to share with.** The Sharing tab of a file or a folder now has a search box over
+  the list of clients and groups.
 
 **Changed**
 
@@ -74,6 +76,7 @@ we did. It sits at the top of a release for that reason. Older entries call the 
   cannot write to its temp folder. Such a page was too big for nginx's memory buffers. The Docker
   image now has room for the whole page. If you installed from the zip, change both
   `fastcgi_buffers 8 32k;` lines in your nginx site to `fastcgi_buffers 32 32k;` and reload nginx.
+- On a small screen, a long dropdown ran off the top or bottom and hid some of its choices.
 
 ## 2.10.0 — 23 November 2026
 

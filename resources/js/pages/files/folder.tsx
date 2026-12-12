@@ -1,3 +1,4 @@
+import { ShareTargetPicker } from '@/components/files/share-target-picker';
 import { type BreadcrumbItem } from '@/types';
 import { Head, router, useForm } from '@inertiajs/react';
 import { Check, Copy, X } from 'lucide-react';
@@ -11,7 +12,6 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useTranslation } from '@/hooks/use-translation';
 import AppLayout from '@/layouts/app-layout';
 import { slugify } from '@/lib/utils';
@@ -146,24 +146,8 @@ export default function FolderPage({
                         <div className="max-w-xl space-y-4">
                             <p className="text-muted-foreground text-sm">{t('Sharing a folder shares everything inside it, now and later')}</p>
 
-                            <div className="flex gap-2">
-                                <Select value={target} onValueChange={setTarget}>
-                                    <SelectTrigger className="w-72">
-                                        <SelectValue placeholder={t('Select a client or group')} />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {available_clients.map((client) => (
-                                            <SelectItem key={`client-${client.id}`} value={`client:${client.id}`}>
-                                                {client.name}
-                                            </SelectItem>
-                                        ))}
-                                        {available_groups.map((group) => (
-                                            <SelectItem key={`group-${group.id}`} value={`group:${group.id}`}>
-                                                {t('Group')}: {group.name}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
+                            <div className="flex items-start gap-2">
+                                <ShareTargetPicker clients={available_clients} groups={available_groups} value={target} onChange={setTarget} />
                                 <Button type="button" onClick={share} disabled={target === ''}>
                                     {t('Share')}
                                 </Button>
